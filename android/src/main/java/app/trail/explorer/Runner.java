@@ -13,6 +13,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
 public final class Runner extends Service {
+    static volatile boolean running;
     final Handler handler=new Handler(Looper.getMainLooper());
     MediaProjection projection;
     VirtualDisplay display;
@@ -27,6 +28,7 @@ public final class Runner extends Service {
     public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null||"STOP".equals(intent.getAction())){pause("Stopped by user");return START_NOT_STICKY;}
         if(projection!=null)return START_NOT_STICKY;
+        running=true;
         state=getSharedPreferences("control",MODE_PRIVATE);
         try{
             startForeground(22,Device.notification(this,"Matching route • stop to pause"),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
@@ -169,7 +171,7 @@ public final class Runner extends Service {
         stopSelf();
     }
     public void onDestroy(){
-        closed=true;handler.removeCallbacksAndMessages(null);
+        running=false;closed=true;handler.removeCallbacksAndMessages(null);
         if(display!=null)display.release();
         if(reader!=null)reader.close();
         if(projection!=null)projection.stop();

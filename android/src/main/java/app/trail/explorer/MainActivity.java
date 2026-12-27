@@ -17,7 +17,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
-    static final int VIDEO=10,ROUTE=11,CAPTURE=12,EXPORT=13;
+    static final int VIDEO=10,ROUTE=11,CAPTURE=12,EXPORT=13,EDIT=14,CREATED=15;
     static final int MINT=0xff98e9c4, WHITE=0xffecf6f1;
     SharedPreferences local,control;
     Ledger db;
@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
             if(!names.contains("Personal"))names.add("Personal");
             new AlertDialog.Builder(this).setTitle("Choose a run").setItems(names.toArray(new String[0]),(d,i)->select(names.get(i))).show();
         });
+        button("Build a route from a local video",()->pick(EDIT,"video/*"));
         button("Analyze first minute of a local video",()->pick(VIDEO,"video/*"));
         scan=line(local.getString("scan","Adaptive motion analysis flags possible edits. It cannot infer hidden controls."),14,WHITE);
         button("Show floating ledger",()->{
@@ -228,9 +229,13 @@ public class MainActivity extends Activity {
                 }
                 toast("CSV saved");return;
             }
-            if(code!=ROUTE)return;
+            if(code==EDIT){
+                startActivityForResult(new Intent(this,Studio.class).setData(uri).putExtra("name",name),CREATED);return;
+            }
+            if(code!=ROUTE&&code!=CREATED)return;
+            if(Runner.running){toast("Stop playback before importing");return;}
             byte[] bytes;
-            try(InputStream input=getContentResolver().openInputStream(uri)){bytes=input.readNBytes(4000001);}
+            try(InputStream input=code==CREATED?openFileInput("studio.json"):getContentResolver().openInputStream(uri)){bytes=input.readNBytes(4000001);}
             Route route=new Route(new String(bytes,StandardCharsets.UTF_8));
             if(bytes.length>4000000)throw new IOException("Use a smaller route");
             if(getFileStreamPath("route.json").exists()&&Arrays.equals(bytes,java.nio.file.Files.readAllBytes(getFileStreamPath("route.json").toPath()))){
