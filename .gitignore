@@ -1,0 +1,11 @@
+*
+!/.gitignore
+!/README.md
+!/trail.cjs
+!/index.html
+!/play.py
+!/requirements.txt
+!/test_runner.cjs
+!/test_play.py
+!/guide.py
+!/missed.py
