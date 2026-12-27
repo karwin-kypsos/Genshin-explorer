@@ -252,6 +252,10 @@ function main(){
  const [file,...flags]=process.argv.slice(2)
  if(file==='--test'){console.log(test(),checkRoutes(),testPace());return}
  check(file,'Pass a route JSON file')
+ const trial=flags.includes('--trial')
+ const adaptive=!flags.includes('--baseline')
+ for(const flag of flags)check(['--run','--trial','--baseline','--strict','--adaptive','--resolve=done','--resolve=retry'].includes(flag),'Unknown option '+flag)
+ check(!(flags.includes('--adaptive')&&!adaptive),'Choose either adaptive or baseline pacing')
  const raw=fs.readFileSync(file,'utf8'),route=JSON.parse(raw)
  const actions=route.steps.filter(s=>s.points)
  const boards=route.boards||{}
@@ -271,7 +275,7 @@ function main(){
  }
  const audit=routeAudit(actions)
  if(flags.includes('--run'))call('validate',{}, {actions})
- if(flags.includes('--strict'))for(const s of actions){
+ if(flags.includes('--run'))for(const s of actions){
   if(s.kind==='Prompt')check(s.result&&diff(s.reference,s.result)>=25,'Strict mode requires a distinct result frame on every pickup. Missing at '+s.videoTime+'s')
  }
  for(const [k,p] of Object.entries(boards)){
@@ -319,16 +323,22 @@ function main(){
    if(s.kind==='Prompt')log.attempts.push(s.videoTime)
    save()
   }
+  const stopAt=trial?Math.min(actions.length,log.completed+3):actions.length
+  if(trial){
+   for(const s of actions.slice(log.completed,stopAt)){
+    check(!s.mode&&!s.transfer&&['Move','Prompt'].includes(s.kind)&&s.ms<=2000,'Trial supports only moves and pickups up to 2 seconds')
+   }
+  }
   log.state='running';delete log.reason;save()
   console.log('Starting in 5 seconds. Pause with',pause)
   delay(5000)
   let prior=null
-  while(log.completed<actions.length){
+  while(log.completed<stopAt){
    const n=log.completed+1,s=actions[n-1],p=boards[n]
    if(prior!==null){
     const gap=Math.max(0,(s.t-prior)*1000)
     const gapStart=Date.now()
-    if(flags.includes('--adaptive')&&!audit[n-1].boundary){
+    if(adaptive&&!audit[n-1].boundary){
      if(pace(actions[n-2],s,gap,()=>{safe();return call('observe',s)},delay)){
       log.early=(log.early||0)+1
       log.trimmedMs=(log.trimmedMs||0)+Math.max(0,Math.round(gap-(Date.now()-gapStart)))
@@ -370,7 +380,7 @@ function main(){
     for(let j=0;j<(s.mode==='combat'?6:1);j++){
      send('send',s,{})
      if(!s.mode){
-      if(s.kind==='Prompt'&&flags.includes('--strict')){
+      if(s.kind==='Prompt'){
        check(s.result,'No pickup result reference. Check the reward before continuing.')
        let stable=0
        for(let k=0;k<6&&stable<2;k++){
@@ -393,7 +403,12 @@ function main(){
    log.completed=n;log.inFlight=null;save()
    console.log('Completed',n,'of',actions.length)
   }
-  log.state='finished';save()
+  if(log.completed<actions.length){
+   log.state='paused'
+   log.reason='Trial complete. Verify location and rewards before continuing.'
+   console.log(log.reason)
+  }else log.state='finished'
+  save()
  }catch(e){
   if(log.digest===digest&&log.state==='running'){log.state='paused';log.reason=e.message;save()}
   throw e

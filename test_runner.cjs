@@ -24,7 +24,7 @@ const modules={'node:fs':fs,'node:path':{resolve:k=>k,join:(a,b)=>b},'node:child
  return out(q.op!=='result')
 }},'node:crypto':{createHash:()=>({update:()=>({digest:()=>123})})}}
 let clock=0
-const run=(...flags)=>Function('require','process','console','__dirname','Date','Atomics','SharedArrayBuffer',source)(k=>modules[k],{argv:['node','x','r','--run','--strict','--adaptive',...flags],env:{}},{log(){},error:x=>errors.push(x)},'.',{now:()=>clock+=100},{wait(){}},ArrayBuffer)
+const run=(...flags)=>Function('require','process','console','__dirname','Date','Atomics','SharedArrayBuffer',source)(k=>modules[k],{argv:['node','x','r','--run',...flags],env:{}},{log(){},error:x=>errors.push(x)},'.',{now:()=>clock+=100},{wait(){}},ArrayBuffer)
 run()
 assert(JSON.parse(files['progress.json']).inFlight===2,'Failed pickup should pause')
 run()
@@ -34,3 +34,22 @@ run()
 assert(events.join(',')==='3,4,5'&&JSON.parse(files['progress.json']).state==='finished','Resume without duplicates')
 assert(JSON.parse(files['review.json']).pickups[0].state==='check reward','Pickup must be reviewed')
 console.log('Ledger, links, strict pause, no blind retry, resume and review passed')
+function trialCase(flags){
+ delete files['progress.json']
+ events.length=0
+ files.r=JSON.stringify({steps:[80,150,80,150].map((x,i)=>({...step,reference:frame(x),t:i*3,videoTime:i*3}))})
+ run('--trial',...flags)
+ const log=JSON.parse(files['progress.json'])
+ assert(events.join(',')==='0,3,6'&&log.completed===3&&log.state==='paused','Trial must pause at three')
+ run('--trial',...flags)
+ assert(events.join(',')==='0,3,6,9','Trial must resume from fourth action')
+ return log.early||0
+}
+assert(trialCase([])===2,'Adaptive pacing by default')
+assert(trialCase(['--baseline'])===0,'Baseline keeps waits')
+delete files['progress.json']
+events.length=0
+files.r=JSON.stringify({steps:[{...step,kind:'Prompt'}]})
+run('--trial')
+assert(events.length===0&&errors.at(-1).includes('Strict mode'),'Missing result must block trial')
+console.log('Trial pause, resume, adaptive default, baseline and strict preflight passed')

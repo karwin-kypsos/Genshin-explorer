@@ -35,12 +35,14 @@ Preview displays route gaps, scene changes, declared transfers and candidate pic
 For optional supervised device playback, start at the first matching scene, then run:
 
 ~~~sh
-node trail.cjs route.json --run --strict --adaptive
+node trail.cjs route.json --run --trial
 ~~~
 
-- Strict requires a distinct result reference for each Prompt and waits for two matching observations. Missing or uncertain outcomes stop the run. Brightness matching can misidentify scenes and does not verify the account balance.
+The trial runs at most three upcoming Move or Prompt gestures, each up to two seconds. It rejects combat, puzzle and declared transfer steps. It pauses if more actions remain. Verify the location and rewards in game. Repeating the command continues with the next trial. Omit --trial only when you intend to run the remaining route. No input is sent without --run.
+
+- Strict pickup checks and adaptive pacing are on by default. Strict requires a distinct result reference for each Prompt and waits for two matching observations. Missing or uncertain outcomes stop the run. Brightness matching can misidentify scenes and does not verify the account balance.
 - Adaptive can shorten eligible idle gaps of 1.5 seconds or more after two early scene matches. Normal preflight still checks again. Pickup, combat, puzzle, transfer, large scene changes and long gaps are protected. It never speeds up gesture durations. Extra captures have a cost. Compare elapsed time and the reviewed chest ledger on your device before relying on it. The trimmedMs counter measures removed idle time only.
-- Omit --adaptive for baseline timing. Without --strict, ordinary pickup taps have no outcome gate. The app checks each start scene twice. Transient mismatches get one extra observation window, or two at boundaries. Two consecutive movement intervals with almost unchanged views trigger a stop. Unknown actions are never blindly retried.
+- Use --baseline to preserve idle gaps. Strict pickup checks remain on. The earlier --adaptive and --strict flags are accepted for compatibility. The app checks each start scene twice. Transient mismatches get one extra observation window, or two at boundaries. Two consecutive movement intervals with almost unchanged views trigger a stop. Unknown actions are never blindly retried.
 - Combat taps can repeat up to six times if the original view still matches. Without a board configuration, puzzle gestures are single attempts with checked outcomes. See below for calibrated switch puzzles.
 
 ## Persistence and review
