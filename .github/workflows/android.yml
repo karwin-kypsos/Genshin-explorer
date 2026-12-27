@@ -1,0 +1,40 @@
+name: Trail Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Install Android 15 SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Test and assemble preview
+        working-directory: android
+        run: |
+          gradle --no-daemon testDebugUnitTest assembleDebug
+          cp build/outputs/apk/debug/*.apk Trail-preview.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Trail-preview.apk
+          sha256sum Trail-preview.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trail-Android-15
+          if-no-files-found: error
+          path: |
+            android/Trail-preview.apk
+            android/SHA256SUMS

@@ -1,0 +1,62 @@
+package app.trail.explorer;
+
+import org.json.*;
+import java.util.*;
+
+final class Route {
+    static final class Step {
+        final float[] xy=new float[4];
+        final int[] start,end;
+        final int ms;
+        final long time,finish;
+        final boolean pickup;
+        final String label;
+        Step(JSONObject s) throws JSONException{
+            JSONArray points=s.getJSONArray("points");
+            for(int i=0;i<4;i++){
+                xy[i]=(float)points.getJSONArray(i/2).getDouble(i%2);
+                require(xy[i]>=0 && xy[i]<1,"Invalid gesture");
+            }
+            ms=s.getInt("ms");
+            time=Math.round(s.getDouble("t")*1000);
+            finish=Math.round(s.optDouble("resultTime",(time+ms)/1000.0)*1000);
+            require(ms>=1&&ms<=3000&&time>=0&&time<=86400000&&finish>=time+ms&&finish<=86400000,"Invalid time or gesture longer than 3 seconds");
+            start=frame(s.getJSONArray("reference"));
+            label=s.optString("kind","Gesture");
+            pickup=label.equalsIgnoreCase("Prompt");
+            end=s.has("result")?frame(s.getJSONArray("result")):null;
+            require(!(pickup||!s.optString("mode","").isEmpty())||end!=null,"Set result frames for pickups and encounters");
+            require(end==null||Vision.error(start,end)>=25,"Choose a more distinct outcome");
+        }
+        static int[] frame(JSONArray a) throws JSONException {
+            require(a.length()==288,"Reference must be 24 by 12");
+            int[] v=new int[288];
+            for(int i=0;i<v.length;i++){v[i]=a.getInt(i);require(v[i]>=0&&v[i]<=255,"Invalid brightness");}
+            require(Vision.detailed(v),"Low contrast reference");
+            return v;
+        }
+    }
+    final List<Step> steps=new ArrayList<>();
+    final double aspect;
+    final String id;
+    static void require(boolean ok,String message){if(!ok)throw new IllegalArgumentException(message);}
+    Route(String text) throws JSONException {
+        JSONObject obj=new JSONObject(text);
+        require(!obj.has("boards"),"Configured boards require the desktop solver");
+        id=obj.getString("routeID");
+        require(!id.isBlank()&&id.length()<=180,"Invalid route ID");
+        aspect=obj.getDouble("aspect");
+        require(aspect>1&&aspect<4,"Landscape guide required");
+        JSONArray rows=obj.getJSONArray("steps");
+        long last=0;
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.getJSONObject(i);
+            if(!row.has("points"))continue;
+            Step s=new Step(row);
+            require(s.time>=last,"Overlapping actions");
+            last=s.finish;
+            steps.add(s);
+        }
+        require(!steps.isEmpty()&&steps.size()<=5000,"Choose a Trail route with 1–5000 gestures");
+    }
+}

@@ -9,3 +9,12 @@
 !/test_play.py
 !/guide.py
 !/missed.py
+
+!/android/
+!/android/build.gradle
+!/android/settings.gradle
+!/android/src/
+!/android/src/**
+!/.github/
+!/.github/workflows/
+!/.github/workflows/android.yml

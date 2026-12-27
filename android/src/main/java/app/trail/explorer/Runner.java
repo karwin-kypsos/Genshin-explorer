@@ -1,0 +1,178 @@
+package app.trail.explorer;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.graphics.*;
+import android.hardware.display.*;
+import android.media.*;
+import android.media.projection.*;
+import android.os.*;
+import android.view.WindowManager;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+
+public final class Runner extends Service {
+    final Handler handler=new Handler(Looper.getMainLooper());
+    MediaProjection projection;
+    VirtualDisplay display;
+    ImageReader reader;
+    SharedPreferences state;
+    Route route;
+    int index,limit,hits,width,height;
+    long due,deadline,sampleAt;
+    boolean started,busy,checking,closed;
+    public IBinder onBind(Intent intent){return null;}
+
+    public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent==null||"STOP".equals(intent.getAction())){pause("Stopped by user");return START_NOT_STICKY;}
+        if(projection!=null)return START_NOT_STICKY;
+        state=getSharedPreferences("control",MODE_PRIVATE);
+        try{
+            startForeground(22,Device.notification(this,"Matching route • stop to pause"),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            String data;
+            try(java.io.InputStream in=openFileInput("route.json")){data=new String(in.readAllBytes(),StandardCharsets.UTF_8);}
+            route=new Route(data);
+            index=state.getInt("next",0);
+            if(state.getBoolean("uncertain",false)||index>=route.steps.size())throw new IllegalStateException("Review saved progress");
+            limit=intent.getBooleanExtra("trial",true)?Math.min(index+3,route.steps.size()):route.steps.size();
+            Intent grant=intent.getParcelableExtra("grant",Intent.class);
+            projection=getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK,grant);
+            projection.registerCallback(new MediaProjection.Callback(){
+                public void onStop(){pause("Screen sharing ended");}
+                public void onCapturedContentResize(int w,int h){
+                    if(closed||display==null||w==width&&h==height)return;
+                    if(started){pause("Screen size changed");return;}
+                    resize(w,h);
+                }
+            },handler);
+            Rect bounds=bounds();
+            resize(bounds.width(),bounds.height());
+            due=SystemClock.elapsedRealtime()+2000;
+            deadline=due+60000;
+            save("Switch to Genshin in landscape",false);
+            handler.post(watchdog);
+        }catch(Exception e){pause("Unable to start: "+e.getMessage());}
+        return START_NOT_STICKY;
+    }
+
+    Rect bounds(){
+        android.view.Display d=getSystemService(DisplayManager.class).getDisplay(android.view.Display.DEFAULT_DISPLAY);
+        Context visual=createDisplayContext(d).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,null);
+        return visual.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+    }
+    void resize(int w,int h){
+        ImageReader old=reader;
+        width=w;height=h;
+        reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,2);
+        reader.setOnImageAvailableListener(this::frame,handler);
+        int dpi=getResources().getDisplayMetrics().densityDpi;
+        if(display==null)display=projection.createVirtualDisplay("Trail",w,h,dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,handler);
+        else{display.resize(w,h,dpi);display.setSurface(reader.getSurface());}
+        if(old!=null)old.close();
+    }
+    final Runnable watchdog=new Runnable(){
+        public void run(){
+            if(closed)return;
+            if(SystemClock.elapsedRealtime()>deadline){pause("Timeout. Check the route and screen.");return;}
+            if(getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE){
+                pause("Paused for device heat");return;
+            }
+            if(started&&(GestureService.active==null||!GestureService.active.inGame())){
+                pause("Game lost focus");return;
+            }
+            handler.postDelayed(this,500);
+        }
+    };
+    static int[] grid(Image im){
+        Image.Plane plane=im.getPlanes()[0];
+        ByteBuffer buffer=plane.getBuffer();
+        int[] out=new int[288];
+        int w=im.getWidth(),h=im.getHeight();
+        for(int j=0;j<12;j++)for(int i=0;i<24;i++){
+            int sum=0;
+            for(int b=0;b<6;b++)for(int a=0;a<6;a++){
+                int x=(int)(w*(.125+(i+(a+.5)/6)/32));
+                int y=(int)(h*(1.0/6+(j+(b+.5)/6)/18));
+                int p=y*plane.getRowStride()+x*plane.getPixelStride();
+                sum+=299*(buffer.get(p)&255)+587*(buffer.get(p+1)&255)+114*(buffer.get(p+2)&255);
+            }
+            out[j*24+i]=sum/36000;
+        }
+        return out;
+    }
+    void frame(ImageReader source){
+        if(source!=reader||closed)return;
+        try(Image image=source.acquireLatestImage()){
+            long now=SystemClock.elapsedRealtime();
+            if(image==null||busy||now<sampleAt||now>=deadline)return;
+            sampleAt=now+220;
+            GestureService service=GestureService.active;
+            if(service==null||!service.inGame()||width<=height){hits=0;return;}
+            Rect r=bounds();
+            if(width!=r.width()||height!=r.height()||Math.abs((double)width/height/route.aspect-1)>.02){
+                hits=0;return;
+            }
+            Route.Step step=route.steps.get(index);
+            boolean early=now<due;
+            if(early&&(checking||index==0||!started||step.end!=null||!"Move".equals(step.label)))return;
+            if(early){
+                Route.Step before=route.steps.get(index-1);
+                if(before.end!=null||!"Move".equals(before.label)||step.time-before.finish>=15000||
+                    Vision.error(before.start,step.start)<28||Vision.error(before.start,step.start)>=48)return;
+            }
+            int[] live=grid(image);
+            if(!Vision.match(live,checking?step.end:step.start)){hits=0;return;}
+            if(++hits<(early?4:2))return;
+            hits=0;
+            if(checking){advance();return;}
+            busy=true;started=true;
+            if(!save("Check action "+(index+1)+" before resuming",true)){pause("Could not save checkpoint");return;}
+            deadline=now+step.ms+15000;
+            boolean sent=service.send(step,width,height,success->{
+                if(closed)return;
+                busy=false;
+                if(!success){pause("Gesture cancelled. Review before retry.");return;}
+                if(step.end!=null){
+                    checking=true;
+                    due=SystemClock.elapsedRealtime()+300;
+                    deadline=due+12000;
+                }else advance();
+            });
+            if(!sent)pause("Gesture rejected. Verify position.");
+        }catch(Exception e){pause("Capture error. Check permissions and route.");}
+    }
+    void advance(){
+        Route.Step previous=route.steps.get(index++);
+        checking=false;
+        if(previous.pickup){
+            String key="pickup:"+index;
+            if(!state.edit().putString(key,"Check reward at "+previous.time/1000+"s").commit()){
+                pause("Unable to save pickup");return;
+            }
+        }
+        if(!save("Completed "+index+" actions",false)){pause("Checkpoint write failed");return;}
+        if(index>=limit){pause(index==route.steps.size()?"Route finished. Verify rewards.":"Trial finished. Verify position.");return;}
+        long gap=route.steps.get(index).time-previous.finish;
+        sampleAt=SystemClock.elapsedRealtime()+400;
+        due=SystemClock.elapsedRealtime()+gap;
+        deadline=due+15000;
+    }
+    boolean save(String message,boolean uncertain){
+        return state.edit().putInt("next",index).putBoolean("uncertain",uncertain).putString("status",message).commit();
+    }
+    void pause(String message){
+        if(closed)return;
+        closed=true;
+        if(state!=null)state.edit().putString("status",message).commit();
+        stopSelf();
+    }
+    public void onDestroy(){
+        closed=true;handler.removeCallbacksAndMessages(null);
+        if(display!=null)display.release();
+        if(reader!=null)reader.close();
+        if(projection!=null)projection.stop();
+        super.onDestroy();
+    }
+}
