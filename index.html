@@ -1,0 +1,241 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Trail · Genshin Explorer</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1b24;color:#def3ef;font:16px/1.45 system-ui;margin:auto;padding:18px;max-width:850px}
+h1{font:38px Georgia;margin:8px 0}h2{font-size:20px}b{color:#89eac2;letter-spacing:1px}section{padding:16px;background:#132e39;border-radius:18px;margin:16px 0}
+button,input,select,label.pick{max-width:100%;font:inherit;border:none;border-radius:9px;background:#244654;color:inherit;padding:10px;margin:4px 0}
+button,label.pick{display:inline-block;cursor:pointer}label.pick,button.accent{background:#95e5c4;color:#102c24}
+input[type=number]{width:105px}video,canvas{width:100%;display:block;border-radius:10px}video{touch-action:none}p,summary{color:#b3c9d0}
+#status{position:sticky;top:0;background:#193540;padding:9px;color:#ffe19e;z-index:1}article{border-top:1px solid #34525d;padding:8px 0;overflow-wrap:anywhere}
+#metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}#metrics div{background:#0b202b;border-radius:12px;padding:12px}
+strong{display:block;color:#ffe19e;font-size:26px}progress{width:100%;accent-color:#95e5c4}[hidden]{display:none!important}
+</style>
+<b>△ TRAIL / LOCAL</b><h1>Genshin Explorer</h1>
+<div id=status role=status>Load a guide or a route JSON. Keep personal files on your device.</div>
+<section><b>01 / ROUTE</b>
+<p>Open a Trail export, a BetterGI path for visual review, or a guide video.</p>
+<label class=pick>Route JSON<input hidden type=file id=route accept=".json"></label>
+<label class=pick>Video<input hidden type=file id=clip accept="video/*"></label>
+<label class=pick>Progress JSON<input hidden type=file id=journal accept=".json"></label>
+<p><input type=url id=url placeholder="YouTube video URL"> <button id=fetchGuide>Import guide</button></p>
+<small>Requires the local helper and permission to download the video.</small>
+<h2 id=name>Personal run</h2>
+<canvas id=map width=760 height=400 hidden></canvas>
+<div id=editor hidden><video id=video playsinline controls></video>
+<select id=kind><option>Move</option><option>Prompt</option><option>Combat</option><option>Puzzle</option></select>
+<button id=record>Record gesture</button><button id=speed>Mark speed</button><input type=number id=rate min=1 max=8 step=.25 value=1>×
+<p>Pause at an action. Record a tap or drag directly on the video for its real duration. For a pickup, combat or puzzle, seek to a distinctive success frame and use Set result. Mark 1× when a speed edit ends.</p></div>
+<button id=save>Save route</button><button id=backup>Save progress</button>
+</section>
+<section><b>02 / REWARDS</b><h2 id=title>Chest ledger</h2>
+<div id=metrics></div><progress id=bar max=1 value=0></progress><p id=detail></p>
+<label>Chest total <input type=number min=0 id=total></label> <label>Expected primos <input type=number min=0 id=budget></label> <button id=set>Set</button>
+<p>Include previously opened chests in the totals. Blank means unknown. Count chest rewards only.</p>
+<form id=entry><input required id=cid maxlength=64 placeholder="Chest ID">
+<select id=state><option value=opened>Opened now</option><option value=prior>Previously opened</option><option value=pending>Pending</option></select>
+<input type=number min=0 id=actual placeholder="Actual"><input type=number min=0 id=estimate placeholder="Expected">
+<button class=accent>Save chest</button><button type=button id=clear>Cancel</button></form>
+<button id=csv>Export CSV</button><div id=chests></div></section>
+<section><b>03 / REVIEW QUEUE</b><p id=stats></p><p>Route prompts are candidates only. Verify each reward in game. A gap is not proof of teleportation.</p><div id=list></div></section>
+<script>
+const $=id=>document.getElementById(id),v=$('video')
+const tell=t=>$('status').textContent=t
+let data,book,run,selection=null,editing=null,recording=false,from,src
+const steps=()=>data.steps.filter(s=>s.points)
+const storage=()=> 'trail-local:'+data.routeID
+const blank=()=>({rows:[],total:null,budget:null})
+function openRoute(d){
+ resetRecord();data=d;run=null;book=blank()
+ try{book=JSON.parse(localStorage.getItem(storage()))||book}catch{}
+ $('name').textContent=d.routeID
+ $('total').value=book.total??'';$('budget').value=book.budget??''
+ $('map').hidden=!d.positions
+ if(d.positions)drawMap(d.positions)
+ clearForm();render()
+}
+function saveBook(){
+ render()
+ try{localStorage.setItem(storage(),JSON.stringify(book));tell('Saved locally.')}catch{tell('Storage unavailable. Save progress before closing.')}
+}
+function row(parent,label,buttons){
+ const a=document.createElement('article');a.append(document.createTextNode(label+' '))
+ for(const [title,fn] of buttons){
+  const b=document.createElement('button');b.textContent=title;b.onclick=fn;a.append(b,' ')
+ }
+ $(parent).append(a)
+}
+function metrics(b){
+ const now=b.rows.filter(x=>x.status==='opened'),done=b.rows.filter(x=>x.status!=='pending')
+ const costs=done.map(x=>x.expected??x.actual),sum=a=>a.reduce((x,y)=>x+(y??0),0)
+ const left=b.total===null?null:b.total-done.length
+ const remain=b.budget===null||costs.includes(null)||sum(costs)>b.budget?null:b.budget-sum(costs)
+ return {left,remain:left===0?0:remain,done:done.length,now:now.length,earned:sum(now.map(x=>x.actual)),missing:now.some(x=>x.actual===null)}
+}
+function render(){
+ const m=metrics(book)
+ $('metrics').replaceChildren()
+ for(const [label,value] of [['Opened now',m.now],['Chests left',m.left],['Primos earned',m.earned+(m.missing?'+':'')],['Estimated left',m.remain]]){
+  const div=document.createElement('div'),n=document.createElement('strong');n.textContent=value??'—';div.append(label,n);$('metrics').append(div)
+ }
+ $('bar').max=book.total||1;$('bar').value=book.total?m.done:0
+ $('detail').textContent=m.done+' / '+(book.total??'?')+' accounted for · '+(m.done-m.now)+' previously opened'+(m.missing?' · some rewards unknown':'')
+ $('list').replaceChildren();$('chests').replaceChildren()
+ for(const x of book.rows){
+  row('chests',x.id+' · '+x.status+' · '+(x.actual??'?'),[['Edit',()=>edit(x)],['Remove',()=>{if(confirm('Remove this chest?')){book.rows=book.rows.filter(y=>y!==x);clearForm();saveBook()}}]])
+  if(x.status==='pending')row('list','Missed or pending · '+x.id,[['Review',()=>edit(x)]])
+ }
+ const items=steps(),attempted=new Set(run?.attempts||[])
+ $('stats').textContent=(run?run.state+' · '+((run.trimmedMs||0)/1000).toFixed(1)+'s idle trimmed · '+run.completed+' / '+items.length+' gestures · '+(run.reason||''):'No run log loaded')+(data.positions?' · '+data.positions.length+' waypoints':'')
+ for(const [i,s] of items.entries()){
+  const label='#'+(i+1)+' · '+(s.videoTime??s.t).toFixed(2)+'s · '+(s.kind||'Gesture')
+  const btn=[]
+  if(src)btn.push(['Seek',()=>{v.pause();v.currentTime=s.videoTime??s.t;v.scrollIntoView()}])
+  if(src&&(s.kind==='Prompt'||s.mode))btn.push(['Set result',()=>{
+   if(v.currentTime<=(s.videoTime??s.t)+s.ms/1000)return tell('Seek beyond the action first.')
+   s.result=signature();s.resultVideoTime=v.currentTime;s.resultTime=time(v.currentTime);render()
+  }])
+  const pending=s.kind==='Prompt'&&!book.rows.some(x=>x.time===s.videoTime)
+  if(pending)btn.push(['Review pickup',()=>{clearForm();selection=s.videoTime;$('cid').focus();tell('Enter the verified chest ID and payout.') }])
+  btn.push(['Remove',()=>{if(data.boards||data.recognizeCompleted)return tell('Remove board bindings before renumbering actions.');data.steps=data.steps.filter(x=>x!==s);render()}])
+  row('list',label+(pending?(attempted.has(s.videoTime)?' · unconfirmed pickup':' · check prompt'):'')+(s.result?' · result set':''),btn)
+ }
+ for(const p of data.positions||[])if(p.type==='teleport'||p.action)row('list','#'+p.id+' · '+p.type+' '+(p.action||''),[])
+}
+function clearForm(){editing=null;selection=null;$('entry').reset();$('cid').readOnly=false}
+function edit(x){
+ editing=x;selection=x.time;$('cid').value=x.id;$('cid').readOnly=true;$('state').value=x.status
+ $('actual').value=x.actual??'';$('estimate').value=x.expected??'';$('state').focus()
+}
+$('clear').onclick=clearForm
+function number(id){return $(id).value===''?null:$(id).valueAsNumber}
+$('set').onclick=()=>{
+ const total=number('total'),budget=number('budget')
+ if(!$('total').validity.valid||!$('budget').validity.valid||total!==null&&total<book.rows.length)return tell('Check totals. Include every listed chest.')
+ Object.assign(book,{total,budget});saveBook()
+}
+$('entry').onsubmit=e=>{
+ e.preventDefault()
+ const id=$('cid').value.trim(),status=$('state').value
+ if(!id||book.rows.some(x=>x!==editing&&(x.id.toLowerCase()===id.toLowerCase()||selection!=null&&x.time===selection)))return tell('This ID or pickup is already logged. Edit the existing row.')
+ if(!editing&&book.total!==null&&book.rows.length>=book.total)return tell('Edit a pending chest or raise the total.')
+ const x={id,status,time:selection,actual:status==='opened'?number('actual'):null,expected:number('estimate'),updated:new Date().toISOString()}
+ if(editing)Object.assign(editing,x);else book.rows.push(x)
+ clearForm();saveBook()
+}
+function download(name,x){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([typeof x==='string'?x:JSON.stringify(x)]))
+ a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+$('backup').onclick=()=>download('ledger.json',{routeID:data.routeID,book})
+$('csv').onclick=()=>{
+ const m=metrics(book)
+ const rows=[['Route',data.routeID.replace(/^youtube:/,'')+(data.routeID.startsWith('youtube:')?'.mp4':'')],['Total chests',book.total],['Expected primos',book.budget],['Left',m.left],['Confirmed primos',m.earned],['Estimated left',m.remain],['Chest','Status','Actual','Expected','Guide seconds','Updated UTC'],...book.rows.map(x=>[x.id,x.status,x.actual,x.expected,x.time,x.updated])]
+ const cell=x=>'"'+String(x??'').replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"'
+ download('trail-progress.csv',rows.map(r=>r.map(cell).join(',')).join('\r\n'))
+}
+function drawMap(points){
+ const c=$('map'),ctx=c.getContext('2d')
+ const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
+ const x=Math.min(...xs),y=Math.min(...ys)
+ const scale=Math.min(710/Math.max(1,Math.max(...xs)-x),350/Math.max(1,Math.max(...ys)-y))
+ ctx.clearRect(0,0,760,400);ctx.lineWidth=3;ctx.strokeStyle='#8de7c7'
+ let last
+ for(const p of points){
+  const a=25+(p.x-x)*scale,b=375-(p.y-y)*scale
+  const jump=p.type==='teleport'
+  if(last&&!jump){ctx.beginPath();ctx.moveTo(...last);ctx.lineTo(a,b);ctx.stroke()}
+  ctx.fillStyle=jump?'#ffd695':p.action?'#ff9981':'#8de7c7'
+  ctx.beginPath();ctx.arc(a,b,jump||p.action?7:3,0,Math.PI*2);ctx.fill()
+  last=[a,b]
+ }
+}
+function loadJSON(id,cb){
+ $(id).onchange=async e=>{
+  const f=e.target.files[0];e.target.value=''
+  if(!f)return
+  try{cb(JSON.parse(await f.text()),f.name)}catch(err){tell('Cannot open this file. '+err.message)}
+ }
+}
+loadJSON('route',(d,name)=>{
+ if(Array.isArray(d.positions)){
+  if(!d.positions.length||d.positions.length>30000||d.positions.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))throw Error('Invalid coordinates')
+  d={routeID:'Map '+(d.info?.name||name),positions:d.positions,steps:[]}
+ }else if(!Array.isArray(d.steps)||d.steps.some(s=>!Number.isFinite(s.t)))throw Error('Expected Trail steps')
+ d.routeID||=name
+ if(src&&d.routeID!==data.routeID){URL.revokeObjectURL(src);src=null;$('editor').hidden=true;v.removeAttribute('src');v.load()}
+ openRoute(d);tell(d.positions?'Map preview only. Gold marks teleports, coral marks actions.':'Route loaded.')
+})
+loadJSON('journal',d=>{
+ if(d.routeID!==data.routeID)throw Error('Load the corresponding guide first.')
+ if(d.book&&Array.isArray(d.book.rows)){
+  if(confirm('Replace the ledger for this route?')){book=d.book;$('total').value=book.total??'';$('budget').value=book.budget??'';clearForm();saveBook()}
+ }else if(Array.isArray(d.attempts)){run=d;render();tell('Review attempted pickups below.')}
+ else throw Error('Choose progress.json or ledger.json.')
+})
+function guideId(value){
+ const u=new URL(value),p=u.pathname.split('/')
+ const id=u.hostname==='youtu.be'?p[1]:/^(www\.|m\.)?youtube\.com$/.test(u.hostname)?(p[1]==='watch'?u.searchParams.get('v'):['shorts','live','embed'].includes(p[1])?p[2]:''):''
+ if(!id||!/^[-\w]{11}$/.test(id))throw Error('Use an individual YouTube video link.')
+ return id
+}
+function loadVideo(file,id){
+ resetRecord();if(src)URL.revokeObjectURL(src)
+ src=URL.createObjectURL(file);v.src=src;$('editor').hidden=false
+ if(id!==data.routeID)openRoute({routeID:id,rates:[],steps:[]})
+ tell('Pause on the first action to begin.')
+}
+$('clip').onchange=e=>{const f=e.target.files[0];if(f)loadVideo(f,'Video '+f.name+' '+f.size)}
+$('fetchGuide').onclick=async()=>{
+ try{
+  const id=guideId($('url').value)
+  if(!location.hash)throw Error('Open the private URL printed by guide.py.')
+  tell('Requesting guide…')
+  const r=await fetch('/guide/'+id,{method:'POST',headers:{'X-Trail':location.hash.slice(1)}})
+  if(!r.ok)throw Error('Video unavailable or exceeds the size limit.')
+  loadVideo(await r.blob(),'youtube:'+id)
+ }catch(e){tell(e.message)}
+}
+function signature(){
+ const c=document.createElement('canvas');c.width=24;c.height=12
+ const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high'
+ ctx.drawImage(v,v.videoWidth/8,v.videoHeight/6,v.videoWidth*3/4,v.videoHeight*2/3,0,0,24,12)
+ const a=ctx.getImageData(0,0,24,12).data
+ return Array.from({length:288},(_,i)=>Math.round(.299*a[4*i]+.587*a[4*i+1]+.114*a[4*i+2]))
+}
+function time(t){
+ let prev=0,rate=1,sum=0
+ for(const r of data.rates||[]){if(r.t>t)break;sum+=(r.t-prev)*rate;prev=r.t;rate=r.rate}
+ return sum+(t-prev)*rate
+}
+$('speed').onclick=()=>{
+ const rate=number('rate'),t=v.currentTime
+ if(!rate||!$('rate').validity.valid)return tell('Choose 1–8×.')
+ if(steps().some(x=>x.videoTime==null||x.result&&!x.resultVideoTime))return tell('Cannot retime an imported route without video timestamps.')
+ data.rates=[...(data.rates||[]).filter(r=>Math.abs(t-r.t)>.02),{t,rate}].sort((a,b)=>a.t-b.t)
+ for(const s of steps()){s.t=time(s.videoTime);if(s.resultVideoTime)s.resultTime=time(s.resultVideoTime)}
+ tell('Guide speed '+rate+'× from '+t.toFixed(2)+' seconds.')
+}
+function resetRecord(){recording=false;from=null;v.controls=true;$('record').textContent='Record gesture'}
+$('record').onclick=()=>{
+ if(recording)return resetRecord()
+ if(v.readyState<2)return tell('Wait for a video frame.')
+ if(data.boards||data.recognizeCompleted)return tell('Remove board bindings before changing gesture order.')
+ v.pause();v.controls=false;recording=true;$('record').textContent='Cancel'
+ tell('Tap or drag on the video for the actual gesture duration.')
+}
+function point(e){const r=v.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height].map(x=>Math.min(.99999,Math.max(x,0)))}
+v.onpointerdown=e=>{if(recording&&e.isPrimary){e.preventDefault();v.setPointerCapture(e.pointerId);from=[point(e),e.timeStamp]}}
+v.onpointercancel=resetRecord
+v.onpointerup=e=>{
+ if(!recording||!from||!e.isPrimary)return
+ const kind=$('kind').value,mode=['Combat','Puzzle'].includes(kind)?kind.toLowerCase():''
+ data.aspect=v.videoWidth/v.videoHeight
+ data.steps.push({kind,mode,t:time(v.currentTime),videoTime:v.currentTime,points:[from[0],point(e)],ms:Math.max(1,Math.round(e.timeStamp-from[1])),reference:signature()})
+ data.steps.sort((a,b)=>a.t-b.t);resetRecord();render()
+ tell(mode||kind==='Prompt'?'Seek to success and set the result in the review queue.':'Gesture added.')
+}
+$('save').onclick=()=>{
+ if(data.positions)return tell('Map is view-only. Coordinates are not Android gestures.')
+ download('route.json',data)
+}
+openRoute({routeID:'Personal run',steps:[]})
+</script></html>
