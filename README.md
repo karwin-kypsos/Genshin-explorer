@@ -2,6 +2,29 @@
 
 Private-by-default local data in a public source repository. Experimental route editor and supervised Android playback. This is a rebuilt companion based on the Trail 0.5 route format, not a complete migration of the older ZIP. No account login or AI key. Game automation may lead to penalties. Manual review is the lowest-risk option. There is no anti-cheat bypass or guarantee of complete exploration.
 
+## Android 15+ phone preview
+
+[Android builds](https://github.com/karwin-kypsos/Genshin-explorer/actions/workflows/android.yml) • Open a successful build while signed into GitHub. Download **Trail-Android-15**, unzip the artifact, and open Trail-preview.apk. This is an experimental debug build. Each hosted build may have a different signing key. Before replacing a build, export your ledger. Uninstalling deletes your local database and checkpoints. The CSV is a report, not a restorable backup. Android and device security settings may prevent installation or optional accessibility access. Keep those protections in place.
+
+The Android app has no internet permission. All ledgers, visual references and checkpoints stay on the phone. No root, computer, AI key or Genshin login is needed. The Java app runs on ARM64 and has no native binary dependencies. No Android device has been used to verify compatibility. Automation can lead to account penalties. The ledger, video editor and reports are usable without enabling any special access.
+
+### Make a short route on the phone
+
+1. Share a single video from YouTube to Trail or paste a URL. This selects a ledger and can reopen the guide at a manually saved timestamp. It does not expose YouTube's frames to Trail. For visual analysis, use a local landscape clip you have permission to process, or import an existing Trail JSON with frames. Use the same aspect ratio and controls as the game.
+2. Choose **Build a route from a local video**. Seek to the first action. Tap or drag on the still image with the intended real duration. Pick the next frame after that action finishes. For Prompt, Combat or Puzzle, seek to a clear outcome and use **Set result** before recording the next action. Use ordinary-speed sections. Split at edits and teleports. **Use route** saves a single active playback plan. Backing out of the editor discards unsaved work.
+3. Optional **Draft 20 seconds of joystick moves** works with a visible bright thumb pad. On its neutral frame drag from the center to the edge of travel. Trail checks two frames per sample and suggests short movements. Inspect each candidate. Bright scenery can produce false matches. A swipe does not reproduce a sustained joystick hold. **Analyze first minute** samples more often during motion and backs off with heat. It only flags possible edits.
+4. Review chest totals and awards separately. The numbered unresolved list assumes guide IDs are sequential from 1 through your total. Leave unknown values blank. Attempted pickups are not earnings. Review them in game before logging. You can start the optional floating ledger and tap it to close. It closes before playback.
+
+### Optional supervised playback
+
+Only use your own reviewed routes. Three-step trial is recommended first. Trail asks for Android Accessibility to inspect the active package and dispatch the prepared gestures, and for screen sharing to compare game frames in memory. These are powerful permissions. Only enable them if you understand and accept the risks. Other apps and notifications can be visible during sharing. Disable accessibility when finished.
+
+Start with Genshin already at the first reference location. Start a trial in Trail, select the entire display, and switch to the global Android game within 60 seconds. The runner requires a matching full-screen landscape view. It pauses on lost focus after playback starts, uncertain scenes, severe thermal status or sharing interruption. Stop sharing through Android or leave the game to pause. If a gesture was interrupted, inspect its outcome before choosing advance or retry. Completion means that route inputs finished, not that every reward was received.
+
+The Android runtime waits for matching reference frames. It can trim idle time between distinct ordinary movement scenes after four matches. Gestures keep their recorded duration. Moves without an outcome are counted when Android finishes input. Pickup, combat and puzzle gestures require matching result frames and are single attempts. The desktop board solver is not ported. The app does not independently solve arbitrary puzzles, learn game mechanics from a shared URL, or perform guaranteed unattended exploration.
+
+For developers, run Gradle 8.9 with JDK 17 in android/ using `gradle testDebugUnitTest assembleDebug`. The Android workflow verifies the APK signature and packages a SHA-256 checksum. Desktop instructions below apply to the separate web editor and Node runner.
+
 ## Start with the editor
 
 Open index.html in a modern browser. For YouTube imports, use Python 3.11+, install a current Deno runtime for yt-dlp and run from this directory:
