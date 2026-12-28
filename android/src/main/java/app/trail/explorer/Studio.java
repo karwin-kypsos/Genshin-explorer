@@ -57,7 +57,38 @@ public final class Studio extends Activity {
     final MapScan.Profile map=new MapScan.Profile();
     int mapStage;
     Bitmap phoneShot;
-    boolean mapOnly;
+    boolean mapOnly,building;
+    java.util.List<java.util.List<Waypoints.Leg>> paths;
+    void buildWaypoints(){
+        if(!ready||scanning||mapStage!=0||steps.length()!=0){say("Start with an empty draft and a visible guide frame.");return;}
+        building=true;mapMode();
+    }
+    void reviewPaths(){
+        if(paths==null||lastWindow==null||scanning||mapStage!=0||steps.length()!=0||!ready)return;
+        if(paths.isEmpty()){say("No continuous walking path here. Seek to a clear north-up minimap.");return;}
+        String[] entries=new String[paths.size()];
+        for(int i=0;i<paths.size();i++){
+            var path=paths.get(i);
+            entries[i]=String.format(Locale.ROOT,"%.2f–%.2f s   ·   %d waypoint%s",
+                lastWindow.from/1000.+path.get(0).start()*.25,
+                lastWindow.from/1000.+path.get(path.size()-1).end()*.25,
+                path.size(),path.size()==1?"":"s");
+        }
+        new AlertDialog.Builder(this).setTitle("Choose a continuous path")
+            .setItems(entries,(d,i)->{
+                var path=paths.get(i);
+                show(lastWindow.from+path.get(0).start()*250);
+                new AlertDialog.Builder(this).setTitle(entries[i])
+                    .setMessage("Walk to each landmark using the live minimap. Only choose ordinary walking on a fixed map. Check for cuts, flight or interactions. Other intervals stay separate.")
+                    .setPositiveButton("Add path",(a,b)->{
+                        try{
+                            JSONArray draft=MapScan.route(lastWindow,path,map);
+                            for(int k=0;k<draft.length();k++)steps.put(draft.get(k));
+                            mapOnly=true;summary();
+                        }catch(Exception e){say("Could not build the path.");}
+                    }).setNegativeButton("Inspect only",null).show();
+            }).setNegativeButton("Close",null).show();
+    }
     boolean indexed;
     LinearLayout guideBar;
     TextView chapter;
@@ -112,6 +143,7 @@ public final class Studio extends Activity {
         dialog.show();
     }
     void direction(){
+        if(building){map.rotation=0;phone();return;}
         seek.setEnabled(false);mapStage=2;
         label.setText("Drag from the map center toward forward travel. Cancel if the camera turns.");
         if(indexed&&at>=23500&&at<=26000){
@@ -145,6 +177,7 @@ public final class Studio extends Activity {
         controls.edit().putString("phone.v2",a.toString()).apply();
     }
     void reviewWindow(){
+        if(paths!=null){reviewPaths();return;}
         if(lastWindow==null||mapStage!=0||scanning||steps.length()!=0||!ready)return;
         MapWindow window=lastWindow;
         String[] entries=new String[window.sections.size()];
@@ -247,7 +280,8 @@ public final class Studio extends Activity {
     }
     void scanMap(){
         if(!map.ready()||!ready||scanning)return;
-        lastWindow=null;reports.setEnabled(false);
+        lastWindow=null;paths=null;reports.setEnabled(false);
+        final boolean waypoints=building;
         scanning=true;ready=false;cancelled=false;seek.setEnabled(false);
         final int from=at;
         worker.execute(()->{
@@ -255,10 +289,18 @@ public final class Studio extends Activity {
                 MapWindow result=MapScan.scan(this,temp,getIntent().getData(),from,duration,map,indexed,
                     ()->cancelled||isDestroyed(),
                     t->runOnUiThread(()->label.setText("Decoding map at "+t/1000+"s")));
+                var planned=waypoints?Waypoints.plan(result,indexed):null;
+                if(cancelled)throw new InterruptedException();
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing())return;
                     scanning=false;ready=true;seek.setEnabled(true);
-                    lastWindow=result;
+                    lastWindow=result;paths=planned;
+                    reports.setText(waypoints?"Review paths":"Runs and gaps");
+                    if(waypoints){
+                        reports.setEnabled(!planned.isEmpty());
+                        label.setText(planned.size()+" continuous paths. Gaps and manual sections are excluded.");
+                        reviewPaths();return;
+                    }
                     reports.setEnabled(!result.sections.isEmpty());
                     int runs=0;
                     for(MapWindow.Interval part:result.sections)if(part.reason==null)runs++;
@@ -397,8 +439,10 @@ public final class Studio extends Activity {
         });
         LinearLayout nav=row();
         for(int delta:new int[]{-1000,-100,100,1000})btn(nav,(delta>0?"+":"")+delta,()->show(at+delta));
+        Button build=btn(row(),"Build waypoint route",this::buildWaypoints);
+        build.setBackgroundColor(0xff286958);
         btn(row(),"Scan movement from here",this::scanBatch);
-        btn(row(),"Minimap route • hidden stick",this::mapMode);
+        btn(row(),"Minimap route • hidden stick",()->{if(!scanning&&mapStage==0){building=false;mapMode();}});
         LinearLayout maps=row();
         reports=btn(maps,"Runs and gaps",this::reviewWindow);reports.setEnabled(false);
         btn(maps,"Cancel selection",()->{if(mapStage!=0)cancelMap();});
@@ -517,6 +561,7 @@ public final class Studio extends Activity {
     }
     void summary(){
         JSONObject s=steps.optJSONObject(steps.length()-1);
+        if(s!=null&&s.has("goal")){summary.setText(steps.length()+" waypoints ready · Tap Use route to save");return;}
         summary.setText(s==null?"No actions":steps.length()+" steps · "+s.optString("kind")+" at "+s.optDouble("t")+"s"+(s.has("result")?" · outcome set":""));
     }
     void result(){

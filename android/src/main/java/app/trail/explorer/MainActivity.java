@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     ExecutorService executor=Executors.newSingleThreadExecutor();
     boolean trial=true;
     int alignment;
+    int heading=-1;
     int dp(int n){return (int)(getResources().getDisplayMetrics().density*n);}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     TextView line(String s,int size,int color){
@@ -66,7 +67,7 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         local=getSharedPreferences("local",0);control=getSharedPreferences("control",0);db=new Ledger(this);
         name=local.getString("route","Personal");
-        if(saved!=null){trial=saved.getBoolean("trial",true);alignment=saved.getInt("alignment",0);}
+        if(saved!=null){trial=saved.getBoolean("trial",true);alignment=saved.getInt("alignment",0);heading=saved.getInt("heading",-1);}
         ScrollView scroll=new ScrollView(this);
         scroll.setBackgroundColor(0xff0c202b);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
@@ -81,7 +82,7 @@ public class MainActivity extends Activity {
             if(id.isEmpty())toast("Share one YouTube video.");else guide(id,String.valueOf(getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT)));
         }
     }
-    protected void onSaveInstanceState(Bundle b){b.putBoolean("trial",trial);b.putInt("alignment",alignment);super.onSaveInstanceState(b);}
+    protected void onSaveInstanceState(Bundle b){b.putBoolean("trial",trial);b.putInt("alignment",alignment);b.putInt("heading",heading);super.onSaveInstanceState(b);}
     protected void onResume(){super.onResume();render();}
     protected void onDestroy(){executor.shutdownNow();db.close();super.onDestroy();}
     void render(){
@@ -106,8 +107,14 @@ public class MainActivity extends Activity {
             if(!loaded.equals(name))button("Switch to imported route",()->select(loaded));
             else if(control.getBoolean("uncertain",false))button("Resolve interrupted action",this::resolve);
             else if(control.getInt("next",0)<control.getInt("count",0)){
-                button("Start 3-step trial",()->start(true));
-                button("Continue prepared route",()->start(false));
+                if(control.getBoolean("waypoints",false)){
+                    button("Navigate · first 3 waypoints",()->navigate(true));
+                    button("Navigate remaining waypoints",()->navigate(false));
+                }else{
+                    button("Locate route start · minimap only",()->navigate(true));
+                    button("Start 3-step trial",()->start(true));
+                    button("Continue prepared route",()->start(false));
+                }
             }
             button("Stop playback",()->{stopService(new Intent(this,Runner.class));toast("Stop requested");});
             if(loaded.equals(name))button("Review attempted pickups",this::pickups);
@@ -205,7 +212,27 @@ public class MainActivity extends Activity {
             .setPositiveButton("Yes, advance",(d,i)->{control.edit().putInt("next",control.getInt("next",0)+1).putBoolean("uncertain",false).putString("status","Manually advanced").apply();render();})
             .setNegativeButton("No, retry",(d,i)->{control.edit().putBoolean("uncertain",false).putString("status","Retry ready").apply();render();}).show();
     }
+    void navigate(boolean small){
+        if(Runner.running){toast("Stop the current run first");return;}
+        if(GestureService.active==null){start(small);return;}
+        boolean goals=control.getBoolean("waypoints",false);
+        Spinner direction=new Spinner(this);
+        direction.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Choose forward direction","North ↑","East →","South ↓","West ←"}));
+        AlertDialog dlg=new AlertDialog.Builder(this).setTitle(goals?"Navigate by minimap":"Locate current step · start only")
+            .setMessage((goals?"Trail steers toward each saved landmark. ":"This older route has no destination. Trail will approach the current step’s start without completing the step. ")+
+                "Use a fixed north-up map. Choose where pushing the joystick forward takes you. Up to six short movements per target. Stay in gameplay and supervise. Leave the game or stop sharing to pause. Screen sharing may expose notifications. Automation risks account penalties.")
+            .setView(direction).setPositiveButton("Share screen",null).setNegativeButton("Cancel",null).create();
+        dlg.show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            int choice=direction.getSelectedItemPosition();
+            if(choice==0){toast("Select the direction of forward travel");return;}
+            heading=choice-1;alignment=0;trial=small;dlg.dismiss();
+            startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(),CAPTURE);
+        });
+    }
     void start(boolean small){
+        heading=-1;
         trial=small;
         if(Runner.running){toast("Stop the current run first");return;}
         if(GestureService.active==null){
@@ -233,8 +260,8 @@ public class MainActivity extends Activity {
         if(result!=RESULT_OK||data==null)return;
         try{
             if(code==CAPTURE){
-                startForegroundService(new Intent(this,Runner.class).putExtra("grant",data).putExtra("trial",trial).putExtra("alignment",alignment));
-                toast("Switch to the matching game scene.");return;
+                startForegroundService(new Intent(this,Runner.class).putExtra("grant",data).putExtra("trial",trial).putExtra("alignment",alignment).putExtra("heading",heading));
+                toast(heading>=0?"Return to Genshin near your waypoint. Keep the camera steady.":"Switch to the matching game scene.");return;
             }
             Uri uri=data.getData();
             if(code==VIDEO){analyze(uri);return;}
@@ -262,12 +289,12 @@ public class MainActivity extends Activity {
                 select(route.id);toast("Existing route and checkpoint restored");return;
             }
             new AlertDialog.Builder(this).setTitle(route.id)
-                .setMessage(route.steps.size()+" gestures. Replace the current playback checkpoint and pickup queue? Chest ledgers are preserved.")
+                .setMessage(route.steps.size()+(route.waypoints?" waypoints.":" gestures.")+" Replace the current playback checkpoint and pickup queue? Chest ledgers are preserved.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,i)->{
                     try{
                         try(FileOutputStream out=openFileOutput("draft",0)){out.write(bytes);out.getFD().sync();}
                         if(!getFileStreamPath("draft").renameTo(getFileStreamPath("route.json")))throw new IOException();
-                        control.edit().clear().putString("id",route.id).putInt("count",route.steps.size()).commit();
+                        control.edit().clear().putString("id",route.id).putInt("count",route.steps.size()).putBoolean("waypoints",route.waypoints).commit();
                         select(route.id);
                     }catch(Exception e){toast("Could not save route");}
                 }).show();

@@ -8,7 +8,7 @@ final class Route {
         final float[] xy=new float[4];
         final int[] start,end,patch;
         final MapMotion.Circle circle;
-        final int[] anchor;
+        final int[] anchor,goal;
         final int ms;
         final double rotation;
         final long time,finish;
@@ -44,6 +44,17 @@ final class Route {
                 }
                 require(Vision.detailed(anchor),"Insufficient minimap detail");
             }else{circle=null;anchor=null;}
+            if(s.has("goal")){
+                require(circle!=null&&patch==null&&!s.has("result"),"Waypoint requires a minimap move");
+                JSONArray g=s.getJSONArray("goal");
+                require(g.length()==144,"Invalid destination");
+                goal=new int[144];
+                for(int i=0;i<144;i++){
+                    goal[i]=g.getInt(i);
+                    require(goal[i]>=0&&goal[i]<=255,"Invalid waypoint value");
+                }
+                require(Vision.detailed(goal),"Destination lacks landmarks");
+            }else goal=null;
             end=s.has("result")?frame(s.getJSONArray("result")):null;
             require(!(pickup||!s.optString("mode","").isEmpty())||end!=null,"Set result frames for pickups and encounters");
             require(end==null||Vision.error(start,end)>=25,"Choose a more distinct outcome");
@@ -57,6 +68,7 @@ final class Route {
         }
     }
     final List<Step> steps=new ArrayList<>();
+    boolean waypoints;
     final double aspect;
     final String id;
     static void require(boolean ok,String message){if(!ok)throw new IllegalArgumentException(message);}
@@ -75,6 +87,9 @@ final class Route {
             Step s=new Step(row);
             require(s.time>=last,"Overlapping actions");
             last=s.finish;
+            if(steps.isEmpty())waypoints=s.goal!=null;
+            require(waypoints==(s.goal!=null),"Separate waypoints from gesture routes");
+            if(waypoints&&!steps.isEmpty())require(java.util.Arrays.equals(steps.get(steps.size()-1).goal,s.anchor),"Disconnected waypoints");
             steps.add(s);
         }
         require(!steps.isEmpty()&&steps.size()<=5000,"Choose a Trail route with 1–5000 gestures");

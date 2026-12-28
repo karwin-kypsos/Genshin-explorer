@@ -2,11 +2,21 @@
 
 Private-by-default local data in a public source repository. Experimental route editor and supervised Android playback. This is a rebuilt companion based on the Trail 0.5 route format, not a complete migration of the older ZIP. No account login or AI key. Game automation may lead to penalties. Manual review is the lowest-risk option. There is no anti-cheat bypass or guarantee of complete exploration.
 
-## Android 15+ • v0.9.3 review build
+## Android 15+ • v1.0 preview
 
 **Distribution paused.** Play Protect blocked a preview installation. Leave it enabled. See [review notes and blocked APK identification](PLAY_REVIEW.md). CI now produces an unsigned Android App Bundle for review only. It cannot be installed directly. No current build is Google-approved.
 
 This build targets ARM64 Android 15+. It uses the internet for explicitly requested YouTube imports via [youtubedl-android](https://github.com/yausername/youtubedl-android) 0.18.1. The importer receives a canonical YouTube video ID, without your YouTube account or cookies. Trail processes the frames locally. The app has no server collecting your screen, game credentials, ledger or checkpoints. No computer, root or paid API is required. Neither the importer nor playback has been verified on a physical phone.
+
+### Waypoint navigation
+
+This experimental mode uses local computer vision. It does not need a model download, AI subscription or API key. Select **Build waypoint route** on an ordinary walking frame. Reuse your calibrated phone layout or select a screenshot and mark the minimap and joystick. Confirm the guide circle. A scan analyzes the next 30 seconds and offers separate paths. Choose one, inspect the starting point, then **Add path** and **Use route**. Importing a different route replaces the playback checkpoint and pickup queue. The ledger is independent.
+
+With the 99-chest guide, try scanning from 94 seconds and select a path near 102 seconds if available. Exact boundaries vary. Position yourself near its start in Genshin. Use a north-up minimap and a steady camera. Select **Navigate · first 3 waypoints**. Choose the compass direction of forward joystick travel, share the entire screen and return to the game. This direction depends on your current view, so check it before starting.
+
+The planner saves small grayscale map references. The controller searches nearby landmarks at five scales and checks three observations before moving. It measures remaining distance after each joystick pulse, up to six pulses per destination. It advances only on a stable destination match. Repeated stalls, divergence and timeouts pause navigation. Resume from the saved target with **Navigate remaining waypoints**. Video timing and central camera frames do not control waypoint playback. An older minimap route only has start references. **Locate route start** approaches the current start without advancing or replaying that gesture.
+
+This mode does not find distant starting areas, plan around arbitrary obstacles, handle fights or puzzles, confirm rewards or guarantee faster travel. A similar-looking map can produce a false match. Supervise navigation and stop sharing to interrupt. Interactions, missing sections and changes of map level require review. Existing gesture playback is still available for older routes.
 
 ### Share a guide
 

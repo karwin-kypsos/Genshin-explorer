@@ -21,6 +21,8 @@ public final class Runner extends Service {
     SharedPreferences state;
     Route route;
     int index,limit,hits,width,height,assist;
+    int heading=-1;
+    Navigator navigator=new Navigator();
     Alignment alignment=new Alignment();
     String awaiting="Switch to the game in landscape";
 
@@ -40,6 +42,9 @@ public final class Runner extends Service {
             route=new Route(data);
             index=state.getInt("next",0);
             if(state.getBoolean("uncertain",false)||index>=route.steps.size())throw new IllegalStateException("Review saved progress");
+            heading=intent.getIntExtra("heading",-1);
+            if(heading>3||heading< -1||route.waypoints&&heading<0)throw new IllegalStateException("Choose a forward direction");
+            if(heading>=0&&route.steps.get(index).circle==null)throw new IllegalStateException("Build a minimap route first");
             assist=intent.getIntExtra("alignment",0);
             limit=intent.getBooleanExtra("trial",true)?Math.min(index+3,route.steps.size()):route.steps.size();
             Intent grant=intent.getParcelableExtra("grant",Intent.class);
@@ -142,13 +147,17 @@ public final class Runner extends Service {
             if(image==null||busy||now<sampleAt||now>=deadline)return;
             sampleAt=now+220;
             GestureService service=GestureService.active;
-            if(service==null||!service.inGame()||width<=height){hits=0;alignment.reset();return;}
+            if(service==null||!service.inGame()||width<=height){hits=0;alignment.reset();navigator.lost();return;}
             Rect r=bounds();
             if(width!=r.width()||height!=r.height()||Math.abs((double)width/height/route.aspect-1)>.02){
                 if(width==r.width()&&height==r.height()&&now>=due)pause("Screen shape differs. Use device calibration.");
                 hits=0;return;
             }
             Route.Step step=route.steps.get(index);
+            if(heading>=0){
+                if(now>=due)navigate(service,step,minimap(image,step));
+                return;
+            }
             boolean early=now<due;
             if(early&&(checking||index==0||!started||step.end!=null||!"Move".equals(step.label)))return;
             if(early){
@@ -204,6 +213,36 @@ public final class Runner extends Service {
             if(!sent)pause("Gesture rejected. Verify position.");
         }catch(Exception e){pause("Capture error. Check permissions and route.");}
     }
+    void navigate(GestureService service,Route.Step step,int[] map){
+        int[] goal=route.waypoints?step.goal:step.anchor;
+        Navigator.Fix fix=Navigator.locate(goal,map,true);
+        Navigator.Command move=navigator.observe(fix,heading*Math.PI/2);
+        awaiting=navigator.message;
+        if(navigator.failed){pause(awaiting);return;}
+        if(navigator.reached){
+            if(route.waypoints)advance();
+            else pause("Start landmark reached. Route checkpoint unchanged.");
+            return;
+        }
+        if(move==null)return;
+        float[] points;
+        try{points=Navigator.points(move,step.xy,(double)width/height);}
+        catch(IllegalArgumentException e){pause(e.getMessage());return;}
+        // Restart by measuring the same landmark after interruption, never by replaying a pulse.
+        if(!save("Recheck landmark "+(index+1)+" · movement "+navigator.pulses+"/6",false)){
+            pause("Could not save waypoint");return;
+        }
+        busy=true;started=true;
+        boolean sent=service.drag(points,move.ms(),true,width,height,ok->{
+            if(closed)return;
+            busy=false;
+            if(!ok){pause("Movement cancelled. Resume from the current landmark.");return;}
+            sampleAt=SystemClock.elapsedRealtime()+400;
+            due=sampleAt;
+            deadline=due+15000;
+        });
+        if(!sent)pause("Movement rejected. Check the foreground game.");
+    }
     void correct(GestureService service,Route.Step step,Alignment.Correction fix,double rotation){
         float[] points;
         try{points=Alignment.points(fix,step.xy,rotation,(double)width/height);}
@@ -223,6 +262,7 @@ public final class Runner extends Service {
     }
     void advance(){
         alignment=new Alignment();
+        navigator=new Navigator();
         awaiting="Check the next route scene.";
         Route.Step previous=route.steps.get(index++);
         checking=false;
@@ -231,6 +271,15 @@ public final class Runner extends Service {
             if(!state.edit().putString(key,"Check reward at "+previous.time/1000+"s").commit()){
                 pause("Unable to save pickup");return;
             }
+        }
+        if(route.waypoints){
+            String note=index>=route.steps.size()?"Path reached. Verify the objective in game.":
+                index>=limit?"Trial complete. Check position before continuing.":"Reached "+index+" waypoints";
+            if(!save(note,false)){pause("Checkpoint write failed");return;}
+            if(index>=limit){pause(note);return;}
+            due=sampleAt=SystemClock.elapsedRealtime()+200;
+            deadline=due+15000;
+            return;
         }
         if(!save("Completed "+index+" actions",false)){pause("Checkpoint write failed");return;}
         if(index>=limit){pause(index==route.steps.size()?"Route finished. Verify rewards.":"Trial finished. Verify position.");return;}

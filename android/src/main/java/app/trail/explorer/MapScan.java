@@ -37,6 +37,22 @@ final class MapScan {
     static boolean skip(int t){
         return MapWindow.manual(t-250,t)!=null&&MapWindow.manual(t,t+250)!=null;
     }
+    static JSONArray route(MapWindow window,java.util.List<Waypoints.Leg> path,Profile setup)throws JSONException{
+        JSONArray steps=new JSONArray();
+        for(Waypoints.Leg leg:path){
+            int t=window.from+250*leg.start();
+            // The second point records stick radius. Navigation chooses the direction live.
+            JSONArray points=new JSONArray().put(new JSONArray().put(setup.x).put(setup.y))
+                .put(new JSONArray().put(setup.x+setup.r/setup.phoneAspect).put(setup.y));
+            JSONArray circle=new JSONArray().put(setup.phone.x).put(setup.phone.y).put(setup.phone.r);
+            steps.put(new JSONObject().put("kind","Move").put("stick",true).put("ms",250*(leg.end()-leg.start()))
+                .put("t",t/1000.).put("videoTime",t/1000.).put("points",points)
+                .put("reference",new JSONArray(window.scenes.get(leg.start()))).put("map",circle)
+                .put("anchor",new JSONArray(leg.origin())).put("goal",new JSONArray(leg.goal())));
+        }
+        return steps;
+    }
+
     static JSONArray draft(MapWindow window,MapWindow.Interval section,Profile setup)throws JSONException{
         JSONArray steps=new JSONArray();
         for(GuidePlanner.Move m:section.moves){
