@@ -35,6 +35,15 @@ public class MapWindowTest {
         w.finish(0);
         assertEquals(1,w.sections.size());assertTrue(w.sections.get(0).moves.isEmpty());
     }
+    @Test public void vehicleTranslationIsNotWalking(){
+        MapWindow vehicle=new MapWindow(48250);
+        for(int i=0;i<5;i++)vehicle.add(source.shift(-i,0),source.terrain);
+        vehicle.finish(Math.PI/2,true);
+        assertEquals("Manual challenge",vehicle.sections.get(0).reason);
+        assertTrue(vehicle.sections.get(0).moves.isEmpty());
+        vehicle.finish(Math.PI/2,false);
+        assertFalse(vehicle.sections.get(0).moves.isEmpty());
+    }
     @Test public void guideCues(){
         assertEquals(GuideIndex.times.length,GuideIndex.rows().length);
         for(int i=1;i<GuideIndex.times.length;i++)assertTrue(GuideIndex.times[i]>GuideIndex.times[i-1]);

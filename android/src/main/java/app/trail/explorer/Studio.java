@@ -175,6 +175,13 @@ public final class Studio extends Activity {
     }
     void mapMode(){
         if(!ready||scanning||mapStage!=0||mapOnly)return;
+        if(indexed&&at>=27000&&at<91000){
+            new AlertDialog.Builder(this).setTitle("Manual challenge")
+                .setMessage("This section includes dialogue, gliding and a vehicle. Map travel here cannot establish joystick input. Complete and verify the challenge yourself.")
+                .setPositiveButton("View next marker",(d,i)->show(91000))
+                .setNegativeButton("Stay here",null).show();
+            return;
+        }
         if(steps.length()!=0){say("Undo existing steps before scanning a separate map run.");return;}
         learning=false;learningPrompt=false;calibrating=false;
         if(map.phone==null){chooseMap();return;}
@@ -239,7 +246,7 @@ public final class Studio extends Activity {
         worker.execute(()->{
             try{
                 PowerManager power=getSystemService(PowerManager.class);
-                MapWindow result=MapScan.scan(media,from,duration,map,
+                MapWindow result=MapScan.scan(media,from,duration,map,indexed,
                     ()->cancelled||isDestroyed()||power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE,
                     t->runOnUiThread(()->label.setText("Matching map at "+t/1000+"s")));
                 runOnUiThread(()->{

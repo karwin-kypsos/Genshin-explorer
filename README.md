@@ -22,7 +22,7 @@ This build targets ARM64 Android 15+. It uses the internet for explicitly reques
 
 Open the matching 1 h 39 min 51 s video via the existing YouTube import or Android file picker. Confirm the optional index only for the guide beginning with Challenge #1. Duration is a hint and cannot establish identity. The index has approximate markers from sampled labels. Some numbers may be absent. It stores the last viewed frame separately from the route checkpoint. No marker implies a collected chest or updates the ledger.
 
-The initial view starts at 23.5 seconds. The first run heads east, followed by dialogue, a timed challenge and gliding. Use **Markers** to jump to any listed section. **Previous** and **Next** move between cues. The original video and the Drive link are not bundled.
+The initial view starts at 23.5 seconds. The first run heads east, followed by dialogue, a timed challenge, gliding and a vehicle. Map drafts exclude 27–91 seconds in the indexed guide. Use **Markers** to jump to any listed section. **Previous** and **Next** move between cues. The original video and the Drive link are not bundled.
 
 ### Minimap route for guides without a visible joystick
 

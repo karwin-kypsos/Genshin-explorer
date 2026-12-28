@@ -15,7 +15,7 @@ final class MapScan {
         double x,y,r;
         boolean ready(){return guide!=null&&phone!=null&&r>0;}
     }
-    static MapWindow scan(MediaMetadataRetriever media,int from,int duration,Profile setup,
+    static MapWindow scan(MediaMetadataRetriever media,int from,int duration,Profile setup,boolean indexed,
                           BooleanSupplier stop, IntConsumer progress) throws Exception {
         MapWindow window=new MapWindow(from);
         int end=Math.min(duration-1,from+30000);
@@ -33,7 +33,7 @@ final class MapScan {
                 if((t-from)%2000==0)progress.accept(t);
             }finally{bitmap.recycle();}
         }
-        window.finish(setup.rotation);
+        window.finish(setup.rotation,indexed);
         return window;
     }
 
