@@ -6,7 +6,7 @@ import java.util.*;
 final class Route {
     static final class Step {
         final float[] xy=new float[4];
-        final int[] start,end;
+        final int[] start,end,patch;
         final int ms;
         final long time,finish;
         final boolean pickup,stick;
@@ -24,6 +24,8 @@ final class Route {
             start=frame(s.getJSONArray("reference"));
             label=s.optString("kind","Gesture");
             pickup=label.equalsIgnoreCase("Prompt");
+            patch=s.has("patch")?frame(s.getJSONArray("patch")):null;
+            if(patch!=null)require(pickup&&xy[0]>.04&&xy[0]<.96&&xy[1]>.04&&xy[1]<.96,"Invalid pickup patch");
             stick=s.optBoolean("stick",false);
             if(stick)require(label.equals("Move")&&xy[0]<.4&&xy[1]>.45&&Math.hypot(xy[2]-xy[0],xy[3]-xy[1])<.25,"Invalid joystick movement");
             end=s.has("result")?frame(s.getJSONArray("result")):null;

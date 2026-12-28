@@ -104,6 +104,23 @@ public final class Runner extends Service {
         }
         return out;
     }
+    static int[] patch(Image im,Route.Step step){
+        Image.Plane plane=im.getPlanes()[0];
+        ByteBuffer buffer=plane.getBuffer();
+        int[] values=new int[288];
+        int x=Math.round(step.xy[0]*320)-12,y=Math.round(step.xy[1]*180)-6;
+        for(int j=0;j<12;j++)for(int i=0;i<24;i++){
+            int sum=0;
+            for(int a=0;a<3;a++)for(int b=0;b<3;b++){
+                int px=(int)(im.getWidth()*(x+i+(a+.5)/3)/320);
+                int py=(int)(im.getHeight()*(y+j+(b+.5)/3)/180);
+                int q=py*plane.getRowStride()+px*plane.getPixelStride();
+                sum+=299*(buffer.get(q)&255)+587*(buffer.get(q+1)&255)+114*(buffer.get(q+2)&255);
+            }
+            values[j*24+i]=sum/9000;
+        }
+        return values;
+    }
     void frame(ImageReader source){
         if(source!=reader||closed)return;
         try(Image image=source.acquireLatestImage()){
@@ -126,6 +143,10 @@ public final class Runner extends Service {
             }
             int[] live=grid(image);
             if(!Vision.match(live,checking?step.end:step.start)){hits=0;return;}
+            if(step.patch!=null){
+                double error=Vision.error(patch(image,step),step.patch);
+                if(checking?error<24:error>14){hits=0;return;}
+            }
             if(++hits<(early?4:2))return;
             hits=0;
             if(checking){advance();return;}

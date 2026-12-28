@@ -42,7 +42,16 @@ public final class Studio extends Activity {
     final GuideImport importer=new GuideImport();
     File temp;
     volatile boolean cancelled;
-    boolean auto,learning;
+    boolean auto,learning,learningPrompt;
+    GuidePlanner.Prompt prompt;
+    void promptAt(float u,float v){
+        learningPrompt=false;
+        try{
+            int px=Math.round(u*320),py=Math.round(v*180);
+            prompt=new GuidePlanner.Prompt(px,py,GuidePlanner.Prompt.patch(FrameScan.gray(current),px,py));
+            label.setText("Pickup learned for this clip. Seek back and scan. Only repeated matches are used.");
+        }catch(Exception e){say(e.getMessage());}
+    }
     int sourceStart;
     android.content.SharedPreferences controls;
     void openMedia(){
@@ -70,7 +79,7 @@ public final class Studio extends Activity {
     }
     void learn(){
         if(!ready||scanning)return;
-        learning=true;calibrating=false;
+        learningPrompt=false;learning=true;calibrating=false;
         label.setText("Drag from the joystick’s neutral center to its outer travel limit. This layout is saved for future guides.");
     }
     void remember(float x,float y,float ex,float ey){
@@ -90,12 +99,12 @@ public final class Studio extends Activity {
             if(steps.length()>0)Route.require(from>=new Route.Step(steps.getJSONObject(steps.length()-1)).finish,"Seek past the last step before scanning.");
         }catch(Exception e){say(e.getMessage());return;}
         final GuidePlanner.Pad pad=new GuidePlanner.Pad(controls.getInt("x",0),controls.getInt("y",0),controls.getInt("r",0));
-        scanning=true;ready=false;cancelled=false;seek.setEnabled(false);
+        learningPrompt=false;learning=false;calibrating=false;scanning=true;ready=false;cancelled=false;seek.setEnabled(false);
         label.setText("Reading movement…");
         worker.execute(()->{
             try{
                 PowerManager power=getSystemService(PowerManager.class);
-                FrameScan.Result result=FrameScan.scan(media,from,duration,pad,
+                FrameScan.Result result=FrameScan.scan(media,from,duration,pad,prompt,
                     ()->cancelled||isDestroyed()||power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE,
                     t->runOnUiThread(()->label.setText("Scanning guide at "+t/1000+"s…")));
                 runOnUiThread(()->{
@@ -104,8 +113,8 @@ public final class Studio extends Activity {
                     String info=result.reason+" at "+result.until/1000.0+"s";
                     label.setText(info);
                     if(result.steps.length()==0){summary.setText("No reliable moves. Check calibration or use manual input. Desktop footage may hide controls.");return;}
-                    new AlertDialog.Builder(this).setTitle(result.steps.length()+" movement gestures")
-                        .setMessage(info+". Check the mobile HUD, playback speed and starting location. This draft only covers visible movement. Add missing interactions before playback.")
+                    new AlertDialog.Builder(this).setTitle(result.steps.length()+" steps · "+result.pickups+" possible pickups")
+                        .setMessage(info+". Check the mobile HUD, playback speed and starting location. Check detected moves and pickups. Add missing interactions before playback.")
                         .setPositiveButton("Add section",(d,i)->{
                             for(int k=0;k<result.steps.length();k++)steps.put(result.steps.optJSONObject(k));
                             summary();show(result.until);
@@ -145,13 +154,18 @@ public final class Studio extends Activity {
         LinearLayout tools=row();
         btn(tools,"Calibrate stick",this::learn);
         btn(tools,"Stop scan",()->cancelled=true);
+        btn(row(),"Learn pickup icon from this frame",()->{
+            if(!ready||scanning)return;
+            learning=false;calibrating=false;learningPrompt=true;
+            label.setText("Tap the center of a distinctive chest prompt. Seek back and scan from there.");
+        });
         LinearLayout actions=row();
         btn(actions,"Set result",this::result);
         btn(actions,"Undo",()->{if(!scanning&&steps.length()>0)steps.remove(steps.length()-1);summary();});
         btn(actions,"Use route",this::finishRoute);
         btn(row(),"Draft 20 seconds of joystick moves",()->{
             if(!ready||scanning)return;
-            calibrating=true;
+            learning=false;learningPrompt=false;calibrating=true;
             label.setText("On a neutral frame, drag from the bright stick center to its travel limit.");
         });
         summary=line("No actions recorded");
@@ -160,6 +174,7 @@ public final class Studio extends Activity {
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
                 v.getParent().requestDisallowInterceptTouchEvent(true);x=e.getX()/v.getWidth();y=e.getY()/v.getHeight();start=e.getEventTime();
             }else if(e.getActionMasked()==MotionEvent.ACTION_UP){
+                if(learningPrompt){promptAt(x,y);return true;}
                 if(learning){remember(x,y,e.getX()/v.getWidth(),e.getY()/v.getHeight());return true;}
                 if(calibrating){
                     calibrating=false;

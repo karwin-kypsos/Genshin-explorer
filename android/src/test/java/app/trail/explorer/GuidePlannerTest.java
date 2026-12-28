@@ -41,6 +41,13 @@ public class GuidePlannerTest {
         for(int i=0;i<6;i++)p.offer(500+i*250,frame,-1);
         assertEquals(500,p.gap);
     }
+    @Test public void pickup(){
+        mark(245,96);
+        GuidePlanner.Prompt p=new GuidePlanner.Prompt(245,96,GuidePlanner.Prompt.patch(pixels,245,96));
+        assertTrue(p.visible(pixels));
+        Arrays.fill(pixels,(byte)90);assertFalse(p.visible(pixels));
+        assertThrows(IllegalArgumentException.class,()->GuidePlanner.Prompt.patch(pixels,0,0));
+    }
     @Test public void time(){
         assertEquals(75,Progress.timestamp("https://youtu.be/Abc_def-123?t=1m15s"));
         assertEquals(30,Progress.timestamp("https://www.youtube.com/watch?v=Abc_def-123&start=30"));

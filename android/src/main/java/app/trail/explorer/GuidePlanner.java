@@ -13,6 +13,23 @@ final class GuidePlanner {
             this.x=x;this.y=y;this.r=r;
         }
     }
+    static final class Prompt {
+        final int x,y;
+        final int[] sample;
+        Prompt(int x,int y,int[] sample){
+            if(x<12||x>W-12||y<6||y>H-6||sample.length!=288||!Vision.detailed(sample))
+                throw new IllegalArgumentException("Choose a distinct icon away from the edges.");
+            this.x=x;this.y=y;this.sample=sample;
+        }
+        static int[] patch(byte[] pixels,int x,int y){
+            if(x<12||x>W-12||y<6||y>H-6)throw new IllegalArgumentException("Move away from the edge.");
+            int[] out=new int[288];
+            for(int j=0;j<12;j++)for(int i=0;i<24;i++)
+                out[j*24+i]=pixels[(y+j-6)*W+x+i-12]&255;
+            return out;
+        }
+        boolean visible(byte[] pixels){return Vision.error(sample,patch(pixels,x,y))<=12;}
+    }
     static int square(byte[] pixels,int x,int y,int radius){
         int sum=0;
         for(int j=y-radius;j<=y+radius;j++)for(int i=x-radius;i<=x+radius;i++)sum+=pixels[j*W+i]&255;
