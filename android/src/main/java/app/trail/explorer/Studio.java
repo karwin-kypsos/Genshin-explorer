@@ -141,17 +141,23 @@ public final class Studio extends Activity {
             }
         });
     }
+    Button retry;
+    LinearLayout editor;
     void openMedia(){
+        String id=getIntent().getStringExtra("youtube");
+        boolean fetching=id!=null;
         try{
-            String id=getIntent().getStringExtra("youtube");
             if(id!=null){
                 temp=importer.fetch(this,id);
+                fetching=false;
+                runOnUiThread(()->{if(!isDestroyed())label.setText("Checking downloaded video…");});
                 media.setDataSource(temp.getAbsolutePath());
             }else media.setDataSource(this,getIntent().getData());
             int len=Integer.parseInt(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
             if(len<500)throw new IOException("Clip is too short.");
             runOnUiThread(()->{
                 if(isDestroyed()||isFinishing())return;
+                editor.setVisibility(View.VISIBLE);
                 auto=id!=null;
                 duration=len;
                 sourceStart=getIntent().getIntExtra("seconds",0)*1000;
@@ -159,8 +165,14 @@ public final class Studio extends Activity {
                 seek.setMax(len-1);seek.setEnabled(true);show(sourceStart);
             });
         }catch(Exception|LinkageError e){
+            String message=e instanceof LinkageError?"RUNTIME · Android could not load the importer.":
+                fetching?ImportStatus.explain(e.getMessage()):
+                e instanceof SecurityException?"PERMISSION · Go back and select the file again.":
+                "DECODE · Android could not read the video. Try a landscape H.264 MP4.";
             runOnUiThread(()->{
-                if(!isDestroyed())label.setText("Import unavailable. Check video permission, storage and network. Try a local landscape clip. No inputs sent.");
+                if(isDestroyed()||isFinishing())return;
+                label.setText(message+" No inputs sent.");
+                retry.setVisibility(View.VISIBLE);
             });
         }
     }
@@ -225,10 +237,14 @@ public final class Studio extends Activity {
         });
         setContentView(scroll);
         line("TRAIL   /   VIDEO ROUTE");
+        label=line("Opening clip…");
+        retry=btn(row(),"Retry import",this::recreate);
+        retry.setVisibility(View.GONE);
+        editor=new LinearLayout(this);editor.setOrientation(LinearLayout.VERTICAL);
+        root.addView(editor);root=editor;editor.setVisibility(View.GONE);
         line("Seek to a reference frame. Choose an action and tap or drag on the picture. For pickups, seek to the reward and set the outcome.");
         kind=new Spinner(this);kind.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Move","Prompt","Puzzle","Combat"}));root.addView(kind);
         image=new ImageView(this);image.setAdjustViewBounds(true);root.addView(image,new LinearLayout.LayoutParams(-1,-2));
-        label=line("Opening clip…");
         seek=new SeekBar(this);root.addView(seek);seek.setEnabled(false);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int v,boolean user){if(user){ready=false;label.setText(v+" ms");}}
@@ -294,7 +310,7 @@ public final class Studio extends Activity {
                     label.setText(String.format(Locale.ROOT,"%.2f s   ·   Adjust in milliseconds",frame/1000.0));ready=true;
                     if(auto){auto=false;scanBatch();}
                 });
-            }catch(Exception e){runOnUiThread(()->say("Choose a readable landscape frame"));}
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&request==serial)label.setText("FRAME · Seek to a readable landscape frame.");});}
         });
     }
     JSONArray reference() throws Exception{

@@ -2,7 +2,7 @@
 
 Private-by-default local data in a public source repository. Experimental route editor and supervised Android playback. This is a rebuilt companion based on the Trail 0.5 route format, not a complete migration of the older ZIP. No account login or AI key. Game automation may lead to penalties. Manual review is the lowest-risk option. There is no anti-cheat bypass or guarantee of complete exploration.
 
-## Android 15+ • v0.8 review build
+## Android 15+ • v0.8.1 review build
 
 **Distribution paused.** Play Protect blocked a preview installation. Leave it enabled. See [review notes and blocked APK identification](PLAY_REVIEW.md). CI now produces an unsigned Android App Bundle for review only. It cannot be installed directly. No current build is Google-approved.
 
@@ -11,7 +11,7 @@ This build targets ARM64 Android 15+. It uses the internet for explicitly reques
 ### Share a guide
 
 1. In YouTube, share an individual video to Trail. Alternatively, paste its URL into **Paste YouTube link or name a run**. A channel or playlist by itself cannot identify the route. Shared timestamps like `?t=1m15s` override the saved start position.
-2. Choose **Import and scan** for a video you have permission to download, or **Ledger only** to keep a bookmark. The importer requests a temporary silent AVC MP4 up to 480p, 384 MiB and four hours. Keep Trail open during the import. Normal exit deletes the temporary file. If the process is killed, clear the Android app cache to remove leftovers. Do not clear app storage unless you mean to erase progress. Sources requiring login or unavailable in this format may fail. A permitted local file also works.
+2. Choose **Import and scan** for a video you have permission to download, or **Ledger only** to keep a bookmark. The importer requests a temporary silent MP4 (AVC preferred) up to 480p, 384 MiB and four hours. Keep Trail open during the import. Normal exit deletes the temporary file. If the process is killed, clear the Android app cache to remove leftovers. Do not clear app storage unless you mean to erase progress. Sources requiring login or unavailable in this format may fail. A permitted local file also works.
 3. Use normal-speed landscape footage with the same visible mobile controls and screen proportions as your phone. The runner accepts a 2% aspect ratio difference. On first use choose a neutral frame and drag from the thumb pad center to the joystick rim. The profile is reused for subsequent videos of similar aspect. Use **Calibrate stick** if the layout changes.
 4. The scanner samples four frames per second, rejects weak or competing highlights and groups consistent directions into drag-and-hold gestures. It looks ahead up to ten minutes at a time. Expect it to stop at sharp cuts, missing controls, possible interaction stops and high device temperatures. If the intro hides the joystick, seek forward and select **Scan movement from here**. Desktop footage, speed edits and hidden controls need manual intervention.
 5. To include pickup attempts, pause over a distinct chest prompt, choose **Learn pickup icon from this frame** and tap the icon. Seek back and scan the section again before accepting it. Training is per clip. The detector requires a repeated match and a distinct outcome after the icon disappears. During playback, both the view and local prompt must match. A visual transition alone cannot establish that a reward was earned.
