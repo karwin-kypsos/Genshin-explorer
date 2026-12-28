@@ -1,6 +1,7 @@
 package app.trail.explorer;
 
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.media.MediaMetadataRetriever;
 
 import java.util.function.BooleanSupplier;
