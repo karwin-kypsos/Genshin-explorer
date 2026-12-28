@@ -2,9 +2,9 @@
 
 Private-by-default local data in a public source repository. Experimental route editor and supervised Android playback. This is a rebuilt companion based on the Trail 0.5 route format, not a complete migration of the older ZIP. No account login or AI key. Game automation may lead to penalties. Manual review is the lowest-risk option. There is no anti-cheat bypass or guarantee of complete exploration.
 
-## Android 15+ phone preview • v0.7
+## Android 15+ • v0.8 review build
 
-[Android builds](https://github.com/karwin-kypsos/Genshin-explorer/actions/workflows/android.yml) • Open a successful build while signed into GitHub. Download **Trail-Android-15**, unzip the artifact, and open Trail-preview.apk. This is an experimental debug build. Each hosted build may have a different signing key. Before replacing a build, export your ledger. Uninstalling deletes your local database and checkpoints. The CSV is a report, not a restorable backup. Android and device security settings may prevent installation or optional accessibility access. Keep those protections in place.
+**Distribution paused.** Play Protect blocked a preview installation. Leave it enabled. See [review notes and blocked APK identification](PLAY_REVIEW.md). CI now produces an unsigned Android App Bundle for review only. It cannot be installed directly. No current build is Google-approved.
 
 This build targets ARM64 Android 15+. It uses the internet for explicitly requested YouTube imports via [youtubedl-android](https://github.com/yausername/youtubedl-android) 0.18.1. The importer receives a canonical YouTube video ID, without your YouTube account or cookies. Trail processes the frames locally. The app has no server collecting your screen, game credentials, ledger or checkpoints. No computer, root or paid API is required. Neither the importer nor playback has been verified on a physical phone.
 
@@ -16,7 +16,17 @@ This build targets ARM64 Android 15+. It uses the internet for explicitly reques
 4. The scanner samples four frames per second, rejects weak or competing highlights and groups consistent directions into drag-and-hold gestures. It looks ahead up to ten minutes at a time. Expect it to stop at sharp cuts, missing controls, possible interaction stops and high device temperatures. If the intro hides the joystick, seek forward and select **Scan movement from here**. Desktop footage, speed edits and hidden controls need manual intervention.
 5. To include pickup attempts, pause over a distinct chest prompt, choose **Learn pickup icon from this frame** and tap the icon. Seek back and scan the section again before accepting it. Training is per clip. The detector requires a repeated match and a distinct outcome after the icon disappears. During playback, both the view and local prompt must match. A visual transition alone cannot establish that a reward was earned.
 6. Check the proposed section before adding it. Tap **Undo** for the last step or add missing gestures on paused frames. For manual Prompt, Combat or Puzzle steps seek to the visible outcome and tap **Set result**. Choose **Use route** to replace the active plan. Backing out discards unsaved work. Replacing the plan also replaces its checkpoint and pickup queue. The separate chest ledger persists.
-7. Check suspected pickups in game before logging them. Use sequential chest numbers and leave unknown payouts blank. Previously opened chests do not count as newly earned rewards. The floating ledger closes before playback.
+7. Check suspected pickups in game before logging them. Use sequential chest numbers and leave unknown payouts blank. Previously opened chests do not count as newly earned rewards.
+
+### Minimap route for guides without a visible joystick
+
+This experimental mode estimates direction from terrain translation, using a short fixed-camera section. It requires a clear map, matching zoom and the same orientation on both devices. It cannot recover camera turns, jumps, combat or interactions. The source video and phone may have different proportions, but the scene check still has to match.
+
+1. In the editor, seek to ordinary-speed travel. Discard any automatic draft and start with an empty route. Choose **Minimap route • hidden stick**.
+2. On the guide frame drag from the player center to the minimap rim. Drag again in the direction that moving straight forward would take you on the map.
+3. Choose your own landscape game screenshot. Mark the phone minimap center and rim, then drag from the phone joystick center to its travel limit. Only calibration geometry is retained for this screenshot.
+4. The scanner looks ahead up to two minutes and stops at abrupt cuts or lost motion. If no confident direction is found it creates no movements. Review the proposed segment. Save it separately from other actions.
+5. During playback both the central scene and minimap reference must match. Lack of movement after two moves pauses playback. This can result in conservative stops. Completion does not prove arrival or a reward.
 
 ### Optional supervised playback
 
@@ -26,7 +36,7 @@ Start with Genshin already at the first reference location. Start a trial in Tra
 
 The Android runtime waits for matching reference frames. It can trim idle time between distinct ordinary movement scenes after four matches. Gestures keep their recorded duration. Moves without an outcome are counted when Android finishes input. Pickup, combat and puzzle gestures require matching result frames and are single attempts. The desktop board solver is not ported. The app does not independently solve arbitrary puzzles, learn game mechanics from a shared URL, or perform guaranteed unattended exploration.
 
-For developers, run Gradle 8.9 with JDK 17 in android/ using `gradle testDebugUnitTest assembleDebug`. The Android workflow verifies the APK signature and packages a SHA-256 checksum. Desktop instructions below apply to the separate web editor and Node runner.
+For developers, run Gradle 8.9 with JDK 17 in android/ using `gradle testDebugUnitTest bundleRelease`. The Android workflow checks the unsigned bundle archive and packages a SHA-256 checksum. Desktop instructions below apply to the separate web editor and Node runner.
 
 ## Start with the editor
 
