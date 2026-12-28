@@ -52,7 +52,7 @@ public final class Studio extends Activity {
             label.setText("Pickup learned for this clip. Seek back and scan. Only repeated matches are used.");
         }catch(Exception e){say(e.getMessage());}
     }
-    int sourceStart;
+    int sourceStart,frameCount;
     android.content.SharedPreferences controls;
     final MapScan.Profile map=new MapScan.Profile();
     int mapStage;
@@ -253,9 +253,9 @@ public final class Studio extends Activity {
         worker.execute(()->{
             try{
                 PowerManager power=getSystemService(PowerManager.class);
-                MapWindow result=MapScan.scan(media,from,duration,map,indexed,
+                MapWindow result=MapScan.scan(this,temp,getIntent().getData(),from,duration,map,indexed,
                     ()->cancelled||isDestroyed()||power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE,
-                    t->runOnUiThread(()->label.setText("Matching map at "+t/1000+"s")));
+                    t->runOnUiThread(()->label.setText("Decoding map at "+t/1000+"s")));
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing())return;
                     scanning=false;ready=true;seek.setEnabled(true);
@@ -267,7 +267,9 @@ public final class Studio extends Activity {
                     if(result.sections.isEmpty())say("Seek earlier in the guide.");else reviewWindow();
                 });
             }catch(Exception e){
-                runOnUiThread(()->{scanning=false;ready=true;seek.setEnabled(true);label.setText("Map scan stopped. Check heat and guide access.");});
+                String note=e instanceof InterruptedException?"Scan stopped or phone too hot.":
+                    "DECODE · Could not read consecutive frames. Try the original local MP4.";
+                runOnUiThread(()->{scanning=false;ready=true;seek.setEnabled(true);label.setText(note);});
             }
         });
     }
@@ -284,6 +286,8 @@ public final class Studio extends Activity {
                 media.setDataSource(temp.getAbsolutePath());
             }else media.setDataSource(this,getIntent().getData());
             int len=Integer.parseInt(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            try{frameCount=Integer.parseInt(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT));}
+            catch(NumberFormatException ignored){frameCount=0;}
             if(len<500)throw new IOException("Clip is too short.");
             runOnUiThread(()->{
                 if(isDestroyed()||isFinishing())return;
@@ -448,13 +452,24 @@ public final class Studio extends Activity {
         if(getIntent().hasExtra("youtube"))label.setText("Importing silent YouTube guide… Back cancels.");
         worker.execute(this::openMedia);
     }
+    Bitmap preview(int ms){
+        // The indexed guide has a constant frame rate. Time seeks may return only keyframes.
+        if(indexed&&frameCount>0){
+            try{
+                int index=(int)Math.min(frameCount-1,Math.round((double)ms*frameCount/duration));
+                Bitmap frame=media.getFrameAtIndex(index);
+                if(frame!=null)return frame;
+            }catch(RuntimeException ignored){}
+        }
+        return media.getScaledFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST,960,540);
+    }
     void show(int t){
         if(duration<=0||scanning||mapStage!=0)return;
         at=Math.max(0,Math.min(duration-1,t));int frame=at,request=++serial;
         ready=false;seek.setProgress(at);label.setText("Reading "+at+" ms…");
         worker.execute(()->{
             try{
-                Bitmap bmp=media.getScaledFrameAtTime(frame*1000L,MediaMetadataRetriever.OPTION_CLOSEST,960,540);
+                Bitmap bmp=preview(frame);
                 if(bmp==null||bmp.getWidth()<=bmp.getHeight())throw new IOException();
                 runOnUiThread(()->{
                     if(isDestroyed()||request!=serial){bmp.recycle();return;}

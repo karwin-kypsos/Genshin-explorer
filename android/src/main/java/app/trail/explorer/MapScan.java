@@ -1,8 +1,8 @@
 package app.trail.explorer;
 
-import android.graphics.Bitmap;
-import android.graphics.Color;
-import android.media.MediaMetadataRetriever;
+import android.content.Context;
+import android.net.Uri;
+import java.io.File;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
@@ -15,37 +15,28 @@ final class MapScan {
         double x,y,r;
         boolean ready(){return guide!=null&&phone!=null&&r>0;}
     }
-    static MapWindow scan(MediaMetadataRetriever media,int from,int duration,Profile setup,boolean indexed,
+    static MapWindow scan(Context context,File file,Uri uri,int from,int duration,Profile setup,boolean indexed,
                           BooleanSupplier stop, IntConsumer progress) throws Exception {
         MapWindow window=new MapWindow(from);
         int end=Math.min(duration-1,from+30000);
-        int[] pixels=new int[640*360];
-        for(int t=from;t<=end;t+=250){
+        for(int t=from;t<=end;){
             if(stop.getAsBoolean())throw new InterruptedException();
-            // Neither adjacent comparison needs a frame inside a known manual section.
-            if(indexed&&MapWindow.manual(t-250,t)!=null&&MapWindow.manual(t,t+250)!=null){
+            if(indexed&&skip(t)){
                 window.add(null,null);
+                t+=250;
                 continue;
             }
-            Bitmap bitmap=media.getScaledFrameAtTime(t*1000L,MediaMetadataRetriever.OPTION_CLOSEST,640,360);
-            if(bitmap==null)throw new java.io.IOException("Missing video frame");
-            try{
-                int w=bitmap.getWidth(),h=bitmap.getHeight();
-                if(pixels.length<w*h)pixels=new int[w*h];
-                bitmap.getPixels(pixels,0,w,0,0,w,h);
-                final int[] data=pixels;
-                int[] current=setup.guide.sampleGuide((double)w/h,(u,v)->{
-                    int c=data[(int)(v*h)*w+(int)(u*w)];
-                    return (299*Color.red(c)+587*Color.green(c)+114*Color.blue(c))/1000;
-                });
-                window.add(current,FrameScan.grid(FrameScan.gray(bitmap)));
-                if((t-from)%2000==0)progress.accept(t);
-            }finally{bitmap.recycle();}
+            int first=t;
+            while(t<=end&&(!indexed||!skip(t)))t+=250;
+            VideoReader.read(context,file,uri,first,t-250,setup.guide,window,stop,progress);
         }
         window.finish(setup.rotation,indexed);
         return window;
     }
 
+    static boolean skip(int t){
+        return MapWindow.manual(t-250,t)!=null&&MapWindow.manual(t,t+250)!=null;
+    }
     static JSONArray draft(MapWindow window,MapWindow.Interval section,Profile setup)throws JSONException{
         JSONArray steps=new JSONArray();
         for(GuidePlanner.Move m:section.moves){

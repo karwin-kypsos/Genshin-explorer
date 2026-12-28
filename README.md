@@ -2,7 +2,7 @@
 
 Private-by-default local data in a public source repository. Experimental route editor and supervised Android playback. This is a rebuilt companion based on the Trail 0.5 route format, not a complete migration of the older ZIP. No account login or AI key. Game automation may lead to penalties. Manual review is the lowest-risk option. There is no anti-cheat bypass or guarantee of complete exploration.
 
-## Android 15+ • v0.9.1 review build
+## Android 15+ • v0.9.2 review build
 
 **Distribution paused.** Play Protect blocked a preview installation. Leave it enabled. See [review notes and blocked APK identification](PLAY_REVIEW.md). CI now produces an unsigned Android App Bundle for review only. It cannot be installed directly. No current build is Google-approved.
 
@@ -31,7 +31,7 @@ This experimental mode estimates direction from terrain translation, using a sho
 1. In the editor, seek to ordinary-speed travel. Discard any automatic draft and start with an empty route. Choose **Minimap route • hidden stick**.
 2. Check the detected guide circle or mark the center and rim manually. Indicate the direction of forward travel. Use the east preset only if your camera matches the opening run.
 3. Choose your own landscape game screenshot. Mark the phone minimap center and rim, then drag from the phone joystick center to its travel limit. The phone geometry is saved on device for reuse. Choose Recalibrate when the HUD changes.
-4. The scanner samples up to 30 seconds, retrying isolated weak matches over a longer interval. Open **Runs and gaps** to inspect the current scan. Select a single run to review, or tap a gap to seek there. The next window requires another scan. Runs are never chained across uncertain footage. Reopening the video restores the indexed position, not unsaved drafts or scan reports.
+4. The scanner decodes consecutive frames with MediaCodec and samples by presentation time for up to 30 seconds, retrying isolated weak matches over a longer interval. Open **Runs and gaps** to inspect the current scan. Select a single run to review, or tap a gap to seek there. The next window requires another scan. Runs are never chained across uncertain footage. Reopening the video restores the indexed position, not unsaved drafts or scan reports.
 5. During playback both the central scene and minimap reference must match. Lack of movement after two moves pauses playback. This can result in conservative stops. Completion does not prove arrival or a reward.
 
 ### Optional supervised playback
