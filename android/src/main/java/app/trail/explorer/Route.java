@@ -10,6 +10,7 @@ final class Route {
         final MapMotion.Circle circle;
         final int[] anchor;
         final int ms;
+        final double rotation;
         final long time,finish;
         final boolean pickup,stick;
         final String label;
@@ -20,6 +21,7 @@ final class Route {
                 require(xy[i]>=0 && xy[i]<1,"Invalid gesture");
             }
             ms=s.getInt("ms");
+            rotation=s.optDouble("mapRotation",Double.NaN);
             time=Math.round(s.getDouble("t")*1000);
             finish=Math.round(s.optDouble("resultTime",(time+ms)/1000.0)*1000);
             require(ms>=1&&ms<=3000&&time>=0&&time<=86400000&&finish>=time+ms&&finish<=86400000,"Invalid time or gesture longer than 3 seconds");

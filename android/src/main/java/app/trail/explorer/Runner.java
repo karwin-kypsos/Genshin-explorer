@@ -20,7 +20,10 @@ public final class Runner extends Service {
     ImageReader reader;
     SharedPreferences state;
     Route route;
-    int index,limit,hits,width,height;
+    int index,limit,hits,width,height,assist;
+    Alignment alignment=new Alignment();
+    String awaiting="Switch to the game in landscape";
+
     long due,deadline,sampleAt;
     boolean started,busy,checking,closed;
     public IBinder onBind(Intent intent){return null;}
@@ -37,6 +40,7 @@ public final class Runner extends Service {
             route=new Route(data);
             index=state.getInt("next",0);
             if(state.getBoolean("uncertain",false)||index>=route.steps.size())throw new IllegalStateException("Review saved progress");
+            assist=intent.getIntExtra("alignment",0);
             limit=intent.getBooleanExtra("trial",true)?Math.min(index+3,route.steps.size()):route.steps.size();
             Intent grant=intent.getParcelableExtra("grant",Intent.class);
             projection=getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK,grant);
@@ -78,17 +82,14 @@ public final class Runner extends Service {
     final Runnable watchdog=new Runnable(){
         public void run(){
             if(closed)return;
-            if(SystemClock.elapsedRealtime()>deadline){pause("Timeout. Check the route and screen.");return;}
-            if(getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE){
-                pause("Paused for device heat");return;
-            }
+            if(SystemClock.elapsedRealtime()>deadline){pause("Timeout. "+awaiting);return;}
             if(started&&(GestureService.active==null||!GestureService.active.inGame())){
                 pause("Game lost focus");return;
             }
             handler.postDelayed(this,500);
         }
     };
-    static int[] grid(Image im){
+    static int[] grid(Image im,boolean centered){
         Image.Plane plane=im.getPlanes()[0];
         ByteBuffer buffer=plane.getBuffer();
         int[] out=new int[288];
@@ -96,7 +97,8 @@ public final class Runner extends Service {
         for(int j=0;j<12;j++)for(int i=0;i<24;i++){
             int sum=0;
             for(int b=0;b<6;b++)for(int a=0;a<6;a++){
-                int x=(int)(w*(.125+(i+(a+.5)/6)/32));
+                double u=.125+(i+(a+.5)/6)/32;
+                int x=(int)(w*.5+(u-.5)*(centered?Math.min(w,h*16./9):w));
                 int y=(int)(h*(1.0/6+(j+(b+.5)/6)/18));
                 int p=y*plane.getRowStride()+x*plane.getPixelStride();
                 sum+=299*(buffer.get(p)&255)+587*(buffer.get(p+1)&255)+114*(buffer.get(p+2)&255);
@@ -126,7 +128,7 @@ public final class Runner extends Service {
         Image.Plane plane=im.getPlanes()[0];
         ByteBuffer b=plane.getBuffer();
         int w=im.getWidth(),h=im.getHeight();
-        return step.circle.read((double)w/h,(u,v)->{
+        return step.circle.sampleGuide((double)w/h,(u,v)->{
             int pos=(int)(v*h)*plane.getRowStride()+(int)(u*w)*plane.getPixelStride();
             return (299*(b.get(pos)&255)+587*(b.get(pos+1)&255)+114*(b.get(pos+2)&255))/1000;
         });
@@ -140,7 +142,7 @@ public final class Runner extends Service {
             if(image==null||busy||now<sampleAt||now>=deadline)return;
             sampleAt=now+220;
             GestureService service=GestureService.active;
-            if(service==null||!service.inGame()||width<=height){hits=0;return;}
+            if(service==null||!service.inGame()||width<=height){hits=0;alignment.reset();return;}
             Rect r=bounds();
             if(width!=r.width()||height!=r.height()||Math.abs((double)width/height/route.aspect-1)>.02){
                 if(width==r.width()&&height==r.height()&&now>=due)pause("Screen shape differs. Use device calibration.");
@@ -155,9 +157,26 @@ public final class Runner extends Service {
                     Vision.error(before.start,step.start)<28||Vision.error(before.start,step.start)>=48)return;
             }
             int[] here=step.circle==null?null:minimap(image,step);
-            if(here!=null&&!MapMotion.matches(step.anchor,MapMotion.anchor(here))){hits=0;return;}
-            int[] live=grid(image);
-            if(!Vision.match(live,checking?step.end:step.start)){hits=0;return;}
+            boolean align=assist>0&&here!=null&&!checking&&step.end==null&&step.patch==null;
+            boolean mapOk=here==null||MapMotion.matches(step.anchor,MapMotion.anchor(here));
+            int[] target=checking?step.end:step.start;
+            int[] live=grid(image,false);
+            if(align&&width>height*16./9){
+                int[] crop=grid(image,true);
+                if(Vision.error(crop,target)<Vision.error(live,target))live=crop;
+            }
+            if(!mapOk||!Vision.match(live,target)){
+                hits=0;
+                awaiting=mapOk?"Check the camera and reference scene.":"Check location, map zoom and north lock.";
+                if(!align||early)return;
+                double rotation=assist>=3?(assist-3)*Math.PI/2:step.rotation;
+                Alignment.Correction fix=alignment.observe(step.anchor,here,target,live,assist>=2&&Double.isFinite(rotation));
+                awaiting=alignment.reason;
+                if(alignment.failed){pause(awaiting);return;}
+                if(fix!=null)correct(service,step,fix,rotation);
+                return;
+            }
+            alignment.reset();
             if(step.patch!=null){
                 double error=Vision.error(patch(image,step),step.patch);
                 if(checking?error<24:error>14){hits=0;return;}
@@ -185,7 +204,26 @@ public final class Runner extends Service {
             if(!sent)pause("Gesture rejected. Verify position.");
         }catch(Exception e){pause("Capture error. Check permissions and route.");}
     }
+    void correct(GestureService service,Route.Step step,Alignment.Correction fix,double rotation){
+        float[] points;
+        try{points=Alignment.points(fix,step.xy,rotation,(double)width/height);}
+        catch(IllegalArgumentException e){pause(e.getMessage());return;}
+        busy=true;started=true;hits=0;
+        String type=fix.camera()?"camera":"position";
+        if(!save("Recheck "+type+" before resuming",false)){pause("Checkpoint write failed");return;}
+        boolean sent=service.drag(points,fix.camera()?150:210,!fix.camera(),width,height,success->{
+            if(closed)return;
+            busy=false;
+            if(!success){pause("Alignment cancelled. Verify your position.");return;}
+            sampleAt=SystemClock.elapsedRealtime()+650;
+            due=sampleAt;
+            awaiting="Check "+type+" after correction "+alignment.attempts+".";
+        });
+        if(!sent)pause("Alignment rejected. Check the foreground game.");
+    }
     void advance(){
+        alignment=new Alignment();
+        awaiting="Check the next route scene.";
         Route.Step previous=route.steps.get(index++);
         checking=false;
         if(previous.pickup){

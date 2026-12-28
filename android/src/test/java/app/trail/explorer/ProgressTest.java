@@ -18,8 +18,8 @@ public class ProgressTest {
         p.rows.put(2,new Progress.Chest(2,"opened",-1,-1));
         p.calculate();assertEquals(-1,p.remaining);assertTrue(p.unknown);
     }
-    @Test public void thermal(){
-        assertEquals(0,Progress.interval(50,3));
-        assertTrue(Progress.interval(0,0)>Progress.interval(20,0));
+    @Test public void movementSampling(){
+        assertEquals(250,Progress.interval(50));
+        assertTrue(Progress.interval(0)>Progress.interval(20));
     }
 }

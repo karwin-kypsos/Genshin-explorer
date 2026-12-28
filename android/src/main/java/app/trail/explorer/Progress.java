@@ -68,9 +68,8 @@ final class Progress {
         calculate();
         return opened+" opened    ·    "+show(left)+" left\n"+earned+(unknown?"+":"")+" primos    ·    ~"+show(remaining)+" left";
     }
-    static int interval(double change,int heat){
-        if (heat>=3) return 0;
-        if (heat==2 || change<4) return 2000;
+    static int interval(double change){
+        if (change<4) return 2000;
         return change>=18 ? 250 : 750;
     }
 }

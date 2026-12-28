@@ -49,7 +49,7 @@ final class MapScan {
             JSONArray circle=new JSONArray().put(setup.phone.x).put(setup.phone.y).put(setup.phone.r);
             steps.put(new JSONObject().put("kind","Move").put("stick",true).put("ms",m.ms)
                 .put("t",m.start/1000.0).put("videoTime",m.start/1000.0).put("points",points)
-                .put("reference",new JSONArray(m.frame)).put("map",circle).put("anchor",new JSONArray(anchor)));
+                .put("reference",new JSONArray(m.frame)).put("map",circle).put("anchor",new JSONArray(anchor)).put("mapRotation",setup.rotation));
         }
         return steps;
     }

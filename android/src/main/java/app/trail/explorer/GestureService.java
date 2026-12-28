@@ -16,27 +16,30 @@ public final class GestureService extends AccessibilityService {
         return root!=null && "com.miHoYo.GenshinImpact".contentEquals(String.valueOf(root.getPackageName()));
     }
     boolean send(Route.Step s,int width,int height,Consumer<Boolean> result){
+        return drag(s.xy,s.ms,s.stick,width,height,result);
+    }
+    boolean drag(float[] xy,int ms,boolean stick,int width,int height,Consumer<Boolean> result){
         if(!inGame())return false;
         Path path=new Path();
-        path.moveTo(s.xy[0]*width,s.xy[1]*height);
-        path.lineTo(s.xy[2]*width,s.xy[3]*height);
-        int ramp=s.stick?Math.min(100,s.ms/2):s.ms;
+        path.moveTo(xy[0]*width,xy[1]*height);
+        path.lineTo(xy[2]*width,xy[3]*height);
+        int ramp=stick?Math.min(100,ms/2):ms;
         GestureDescription.StrokeDescription stroke=
-            new GestureDescription.StrokeDescription(path,0,ramp,s.stick);
+            new GestureDescription.StrokeDescription(path,0,ramp,stick);
         GestureDescription gesture=new GestureDescription.Builder().addStroke(stroke).build();
         GestureResultCallback complete=new GestureResultCallback(){
             public void onCompleted(GestureDescription g){result.accept(true);}
             public void onCancelled(GestureDescription g){result.accept(false);}
         };
-        if(!s.stick)return dispatchGesture(gesture,complete,null);
+        if(!stick)return dispatchGesture(gesture,complete,null);
         return dispatchGesture(gesture,new GestureResultCallback(){
             public void onCancelled(GestureDescription g){result.accept(false);}
             public void onCompleted(GestureDescription g){
                 if(!Runner.running||!inGame()){result.accept(false);return;}
                 Path hold=new Path();
-                hold.moveTo(s.xy[2]*width,s.xy[3]*height);
+                hold.moveTo(xy[2]*width,xy[3]*height);
                 GestureDescription rest=new GestureDescription.Builder()
-                    .addStroke(stroke.continueStroke(hold,0,s.ms-ramp,false)).build();
+                    .addStroke(stroke.continueStroke(hold,0,ms-ramp,false)).build();
                 if(!dispatchGesture(rest,complete,null))result.accept(false);
             }
         },null);

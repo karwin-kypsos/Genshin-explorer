@@ -252,9 +252,8 @@ public final class Studio extends Activity {
         final int from=at;
         worker.execute(()->{
             try{
-                PowerManager power=getSystemService(PowerManager.class);
                 MapWindow result=MapScan.scan(this,temp,getIntent().getData(),from,duration,map,indexed,
-                    ()->cancelled||isDestroyed()||power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE,
+                    ()->cancelled||isDestroyed(),
                     t->runOnUiThread(()->label.setText("Decoding map at "+t/1000+"s")));
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing())return;
@@ -267,7 +266,7 @@ public final class Studio extends Activity {
                     if(result.sections.isEmpty())say("Seek earlier in the guide.");else reviewWindow();
                 });
             }catch(Exception e){
-                String note=e instanceof InterruptedException?"Scan stopped or phone too hot.":
+                String note=e instanceof InterruptedException?"Scan stopped.":
                     "DECODE · Could not read consecutive frames. Try the original local MP4.";
                 runOnUiThread(()->{scanning=false;ready=true;seek.setEnabled(true);label.setText(note);});
             }
@@ -342,9 +341,8 @@ public final class Studio extends Activity {
         label.setText("Reading movement…");
         worker.execute(()->{
             try{
-                PowerManager power=getSystemService(PowerManager.class);
                 FrameScan.Result result=FrameScan.scan(media,from,duration,pad,prompt,
-                    ()->cancelled||isDestroyed()||power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE,
+                    ()->cancelled||isDestroyed(),
                     t->runOnUiThread(()->label.setText("Scanning guide at "+t/1000+"s…")));
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing())return;
@@ -360,7 +358,7 @@ public final class Studio extends Activity {
                         }).setNegativeButton("Discard",null).show();
                 });
             }catch(Exception e){
-                runOnUiThread(()->{scanning=false;ready=true;seek.setEnabled(true);label.setText("Scan stopped. Check device heat and clip access.");});
+                runOnUiThread(()->{scanning=false;ready=true;seek.setEnabled(true);label.setText("Scan stopped. Check clip access.");});
             }
         });
     }

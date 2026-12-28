@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
     TextView scan;
     ExecutorService executor=Executors.newSingleThreadExecutor();
     boolean trial=true;
+    int alignment;
     int dp(int n){return (int)(getResources().getDisplayMetrics().density*n);}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     TextView line(String s,int size,int color){
@@ -65,7 +66,7 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         local=getSharedPreferences("local",0);control=getSharedPreferences("control",0);db=new Ledger(this);
         name=local.getString("route","Personal");
-        if(saved!=null)trial=saved.getBoolean("trial",true);
+        if(saved!=null){trial=saved.getBoolean("trial",true);alignment=saved.getInt("alignment",0);}
         ScrollView scroll=new ScrollView(this);
         scroll.setBackgroundColor(0xff0c202b);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
@@ -80,7 +81,7 @@ public class MainActivity extends Activity {
             if(id.isEmpty())toast("Share one YouTube video.");else guide(id,String.valueOf(getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT)));
         }
     }
-    protected void onSaveInstanceState(Bundle b){b.putBoolean("trial",trial);super.onSaveInstanceState(b);}
+    protected void onSaveInstanceState(Bundle b){b.putBoolean("trial",trial);b.putInt("alignment",alignment);super.onSaveInstanceState(b);}
     protected void onResume(){super.onResume();render();}
     protected void onDestroy(){executor.shutdownNow();db.close();super.onDestroy();}
     void render(){
@@ -213,9 +214,16 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Settings",(d,i)->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .setNegativeButton("Cancel",null).show();return;
         }
-        new AlertDialog.Builder(this).setTitle(small?"Run up to 3 gestures?":"Run remaining gestures?")
-            .setMessage("Use a trusted route. Automation risks account penalties. Screen sharing can expose notifications. Frames stay in memory. Select entire screen, switch to the matching game scene within 60 seconds, and supervise. Leave the game or end sharing to pause.")
+        alignment=0;
+        Spinner assist=new Spinner(this);
+        assist.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Alignment off","Camera only","Camera + position · saved direction",
+                "Camera + position · north","Camera + position · east","Camera + position · south","Camera + position · west"}));
+        new AlertDialog.Builder(this).setTitle(small?"Trial · up to 3 route steps":"Run remaining route steps?")
+            .setView(assist)
+            .setMessage("Optional alignment adds up to 3 short corrections per minimap step. Use a fixed north-up map. Select the direction that forward faces in game. Older routes need a compass direction for position correction. Automation risks account penalties. Screen sharing can expose notifications. Frames stay in memory. Select entire screen, switch to the matching game scene within 60 seconds, and supervise. Leave the game or end sharing to pause.")
             .setPositiveButton("Share screen",(d,i)->{
+                alignment=assist.getSelectedItemPosition();
                 startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(),CAPTURE);
             }).setNegativeButton("Cancel",null).show();
     }
@@ -225,7 +233,7 @@ public class MainActivity extends Activity {
         if(result!=RESULT_OK||data==null)return;
         try{
             if(code==CAPTURE){
-                startForegroundService(new Intent(this,Runner.class).putExtra("grant",data).putExtra("trial",trial));
+                startForegroundService(new Intent(this,Runner.class).putExtra("grant",data).putExtra("trial",trial).putExtra("alignment",alignment));
                 toast("Switch to the matching game scene.");return;
             }
             Uri uri=data.getData();
@@ -286,8 +294,7 @@ public class MainActivity extends Activity {
                     double delta=prev==null?5:Vision.error(prev,pix);
                     if(delta>42&&t-last>=2000){marks.append(t/1000.0).append("s  ");last=t;}
                     prev=pix;
-                    int step=Progress.interval(delta,getSystemService(PowerManager.class).getCurrentThermalStatus());
-                    if(step==0){marks.append("Heat pause");break;}
+                    int step=Progress.interval(delta);
                     t+=step;
                 }
                 report=count+" samples · Possible cuts: "+(marks.length()>0?marks:"none");
