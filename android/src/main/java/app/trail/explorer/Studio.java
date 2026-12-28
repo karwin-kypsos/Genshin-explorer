@@ -58,19 +58,136 @@ public final class Studio extends Activity {
     int mapStage;
     Bitmap phoneShot;
     boolean mapOnly;
+    boolean indexed;
+    LinearLayout guideBar;
+    TextView chapter;
+    Button reports;
+    MapWindow lastWindow;
+    String memory;
+    void browse(){
+        if(scanning||mapStage!=0)return;
+        android.widget.ListView list=new android.widget.ListView(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,GuideIndex.rows());
+        list.setAdapter(adapter);
+        list.setSelection(GuideIndex.position(at));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Guide markers · approximate")
+            .setView(list).setNegativeButton("Close",null).create();
+        list.setOnItemClickListener((parent,v,i,id)->{dialog.dismiss();show(GuideIndex.times[i]);});
+        dialog.show();
+    }
+    void enableGuide(){
+        indexed=true;auto=false;
+        guideBar.setVisibility(View.VISIBLE);
+        chapter.setVisibility(View.VISIBLE);
+        show(controls.getInt(memory,23500));
+    }
+    void chooseGuide(){
+        new AlertDialog.Builder(this).setTitle("Use the 99-chest guide index?")
+            .setMessage("For the 1 h 39 min 51 s guide starting with Challenge #1. Opens at the first eastward run or your last position. Markers include puzzles and collectibles. They do not count rewards.")
+            .setPositiveButton("Open guide",(d,i)->enableGuide())
+            .setNegativeButton("Other video",(d,i)->show(sourceStart))
+            .setCancelable(false).show();
+    }
+    void chooseMap(){
+        MapMotion.Circle found=GuideMap.detect(FrameScan.gray(current));
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Guide minimap")
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton("Mark manually",(d,i)->{
+                mapStage=1;seek.setEnabled(false);
+                label.setText("Drag from player center to the guide map rim.");
+            });
+        if(found!=null&&found.x>=found.r/aspect){
+            Bitmap preview=Bitmap.createScaledBitmap(current,480,270,true).copy(Bitmap.Config.ARGB_8888,true);
+            Canvas canvas=new Canvas(preview);
+            Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+            ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2);ink.setColor(0xff00ff90);
+            float cx=(float)(found.x*480),cy=(float)(found.y*270);
+            canvas.drawCircle(cx,cy,(float)(found.r*480/aspect),ink);
+            canvas.drawCircle(cx,cy,3,ink);
+            ImageView check=new ImageView(this);check.setImageBitmap(preview);check.setAdjustViewBounds(true);
+            dialog.setView(check);
+            dialog.setMessage("Detected a circle at "+Math.round(found.x*100)+"% across, "+Math.round(found.y*100)+"% down. Diameter "+Math.round(200*found.r)+"% of video height. Check the upper-left map.");
+            dialog.setPositiveButton("Use circle",(d,i)->{map.guide=found;direction();});
+        }else dialog.setMessage("No clear circle. Mark the center and rim manually or seek to a clearer frame.");
+        dialog.show();
+    }
+    void direction(){
+        seek.setEnabled(false);mapStage=2;
+        label.setText("Drag from the map center toward forward travel. Cancel if the camera turns.");
+        if(indexed&&at>=23500&&at<=26000){
+            new AlertDialog.Builder(this).setTitle("First run · east")
+                .setMessage("The guide moves toward E here. Use this only if forward faces east in your game too.")
+                .setPositiveButton("Use east",(d,i)->{map.rotation=Math.PI/2;phone();})
+                .setNegativeButton("Set manually",null).show();
+        }
+    }
+    void phone(){
+        if(map.phone!=null&&map.r>0){
+            cancelMap();scanMap();return;
+        }
+        mapStage=5;
+        try{
+            startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                .setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE),40);
+        }catch(Exception e){cancelMap();label.setText("Could not open Android file picker. Try again.");}
+    }
+    void restorePhone(){
+        try{
+            JSONArray a=new JSONArray(controls.getString("phone.v2",""));
+            map.phone=new MapMotion.Circle(a.getDouble(0),a.getDouble(1),a.getDouble(2));
+            map.phoneAspect=a.getDouble(3);map.x=a.getDouble(4);map.y=a.getDouble(5);map.r=a.getDouble(6);
+        }catch(Exception e){map.phone=null;map.r=0;}
+    }
+    void savePhone() throws JSONException{
+        JSONArray a=new JSONArray();
+        for(double v:new double[]{map.phone.x,map.phone.y,map.phone.r,map.phoneAspect,map.x,map.y,map.r})
+            a.put(Double.valueOf(v));
+        controls.edit().putString("phone.v2",a.toString()).apply();
+    }
+    void reviewWindow(){
+        if(lastWindow==null||mapStage!=0||scanning||steps.length()!=0||!ready)return;
+        MapWindow window=lastWindow;
+        String[] entries=new String[window.sections.size()];
+        for(int i=0;i<entries.length;i++){
+            MapWindow.Interval v=window.sections.get(i);
+            entries[i]=String.format(Locale.ROOT,"%.2f–%.2f s  ·  ",v.start/1000.,v.end/1000.)+
+                (v.reason==null?v.moves.size()+" moves":v.reason+" · inspect");
+        }
+        new AlertDialog.Builder(this).setTitle("Separate runs and gaps")
+            .setItems(entries,(d,i)->{
+                MapWindow.Interval v=window.sections.get(i);
+                show(v.start);
+                if(v.reason!=null)return;
+                new AlertDialog.Builder(this).setTitle("Review this run")
+                    .setMessage("Only this uninterrupted movement will be added. Check the starting scene and camera direction. Jumps, gliding and interactions need manual play.")
+                    .setPositiveButton("Add run",(a,b)->{
+                        try{
+                            JSONArray draft=MapScan.draft(window,v,map);
+                            for(int k=0;k<draft.length();k++)steps.put(draft.get(k));
+                            mapOnly=true;summary();
+                        }catch(Exception e){say("Could not make a draft.");}
+                    }).setNegativeButton("Inspect only",null).show();
+            }).setNeutralButton("Next 30 s",(d,i)->{
+                int next=window.from+30000;
+                if(next>=duration){say("End of guide");return;}
+                show(next);
+            }).setNegativeButton("Close",null).show();
+    }
     void mapMode(){
         if(!ready||scanning||mapStage!=0||mapOnly)return;
-        if(steps.length()!=0){say("Start a new clip for a separate minimap route");return;}
+        if(steps.length()!=0){say("Undo existing steps before scanning a separate map run.");return;}
         learning=false;learningPrompt=false;calibrating=false;
-        new AlertDialog.Builder(this).setTitle("Minimap route • movement only")
-            .setMessage("For fixed-camera sections with a visible minimap. Use the same map zoom and facing direction in game. You will select a game screenshot to locate your controls. It stays on the phone. Avoid cuts, rotating maps and speed edits.")
-            .setPositiveButton("Mark guide map",(d,i)->{
-                mapStage=1;seek.setEnabled(false);
-                label.setText("Guide: drag from the player center to the minimap edge.");
+        if(map.phone==null){chooseMap();return;}
+        new AlertDialog.Builder(this).setTitle("Saved phone controls")
+            .setMessage("Keep the same phone layout and map zoom. The next 30 seconds will be split into separate runs for review.")
+            .setPositiveButton("Reuse",(d,i)->chooseMap())
+            .setNeutralButton("Recalibrate",(d,i)->{
+                map.phone=null;map.r=0;lastWindow=null;reports.setEnabled(false);
+                controls.edit().remove("phone.v2").apply();chooseMap();
             }).setNegativeButton("Cancel",null).show();
     }
     void cancelMap(){
-        mapStage=0;seek.setEnabled(true);
+        mapStage=0;seek.setEnabled(true);label.setText("Map selection closed. Choose Minimap route to retry.");
         if(phoneShot!=null){image.setImageBitmap(current);phoneShot.recycle();phoneShot=null;}
     }
     protected void onActivityResult(int code,int result,android.content.Intent data){
@@ -96,45 +213,44 @@ public final class Studio extends Activity {
         try{
             switch(mapStage){
                 case 1:
+                    Route.require(x>=radius/ratio,"Keep the map inside the video.");
                     map.guide=new MapMotion.Circle(x,y,radius);
-                    mapStage=2;label.setText("Drag from map center in the map direction of forward travel.");break;
+                    direction();break;
                 case 2:
                     Route.require(radius>.025,"Drag in the forward direction on the map");
                     map.rotation=Math.atan2(ey-y,(ex-x)*ratio)+Math.PI/2;
-                    startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
-                        .setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE),40);
-                    break;
+                    phone();break;
                 case 3:
+                    Route.require(x>=radius/ratio,"Keep the map inside your screenshot.");
                     map.phone=new MapMotion.Circle(x,y,radius);
                     mapStage=4;label.setText("Phone screenshot: drag from joystick center to its travel limit.");break;
                 case 4:
                     Route.require(x>.02&&x<.4&&y>.45&&radius>=.03&&radius<=.2&&x>radius/ratio&&1-y>radius,"Choose the lower-left stick and a shorter radius");
-                    map.x=x;map.y=y;map.r=radius;cancelMap();scanMap();
+                    map.x=x;map.y=y;map.r=radius;savePhone();cancelMap();scanMap();
                     break;
             }
         }catch(Exception e){say(e.getMessage());}
     }
     void scanMap(){
         if(!map.ready()||!ready||scanning)return;
+        lastWindow=null;reports.setEnabled(false);
         scanning=true;ready=false;cancelled=false;seek.setEnabled(false);
         final int from=at;
         worker.execute(()->{
             try{
                 PowerManager power=getSystemService(PowerManager.class);
-                FrameScan.Result result=MapScan.scan(media,from,duration,map,
+                MapWindow result=MapScan.scan(media,from,duration,map,
                     ()->cancelled||isDestroyed()||power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE,
                     t->runOnUiThread(()->label.setText("Matching map at "+t/1000+"s")));
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing())return;
                     scanning=false;ready=true;seek.setEnabled(true);
-                    label.setText(result.reason+" · "+result.until/1000.0+"s");
-                    if(result.steps.length()==0){say("No reliable matching movements. Check map scale and orientation.");return;}
-                    new AlertDialog.Builder(this).setTitle("Review "+result.steps.length()+" movements")
-                        .setMessage("Guide interval "+from/1000.0+"–"+result.until/1000.0+"s. Only use for matching fixed-camera sections. Interactions are not included.")
-                        .setPositiveButton("Add movements",(d,i)->{
-                            for(int j=0;j<result.steps.length();j++)steps.put(result.steps.optJSONObject(j));
-                            mapOnly=true;summary();show(result.until);
-                        }).setNegativeButton("Discard",null).show();
+                    lastWindow=result;
+                    reports.setEnabled(!result.sections.isEmpty());
+                    int runs=0;
+                    for(MapWindow.Interval part:result.sections)if(part.reason==null)runs++;
+                    label.setText(runs+" runs · "+(result.sections.size()-runs)+" gaps. Select a run or inspect a gap.");
+                    if(result.sections.isEmpty())say("Seek earlier in the guide.");else reviewWindow();
                 });
             }catch(Exception e){
                 runOnUiThread(()->{scanning=false;ready=true;seek.setEnabled(true);label.setText("Map scan stopped. Check heat and guide access.");});
@@ -162,7 +278,13 @@ public final class Studio extends Activity {
                 duration=len;
                 sourceStart=getIntent().getIntExtra("seconds",0)*1000;
                 if(sourceStart>=len)sourceStart=0;
-                seek.setMax(len-1);seek.setEnabled(true);show(sourceStart);
+                seek.setMax(len-1);seek.setEnabled(true);
+                memory="marker:"+len+":"+routeName;
+                if(Math.abs(len-5991000)<=2000){
+                    auto=false;
+                    if(getIntent().getIntExtra("seconds",0)>0)controls.edit().putInt(memory,sourceStart).apply();
+                    chooseGuide();
+                }else show(sourceStart);
             });
         }catch(Exception|LinkageError e){
             String message=e instanceof LinkageError?"RUNTIME · Android could not load the importer.":
@@ -242,6 +364,12 @@ public final class Studio extends Activity {
         retry.setVisibility(View.GONE);
         editor=new LinearLayout(this);editor.setOrientation(LinearLayout.VERTICAL);
         root.addView(editor);root=editor;editor.setVisibility(View.GONE);
+        restorePhone();
+        chapter=line("");chapter.setVisibility(View.GONE);
+        guideBar=row();guideBar.setVisibility(View.GONE);
+        btn(guideBar,"Previous",()->show(GuideIndex.near(at,-1)));
+        btn(guideBar,"Markers",this::browse);
+        btn(guideBar,"Next",()->show(GuideIndex.near(at,1)));
         line("Seek to a reference frame. Choose an action and tap or drag on the picture. For pickups, seek to the reward and set the outcome.");
         kind=new Spinner(this);kind.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Move","Prompt","Puzzle","Combat"}));root.addView(kind);
         image=new ImageView(this);image.setAdjustViewBounds(true);root.addView(image,new LinearLayout.LayoutParams(-1,-2));
@@ -255,7 +383,9 @@ public final class Studio extends Activity {
         for(int delta:new int[]{-1000,-100,100,1000})btn(nav,(delta>0?"+":"")+delta,()->show(at+delta));
         btn(row(),"Scan movement from here",this::scanBatch);
         btn(row(),"Minimap route • hidden stick",this::mapMode);
-        btn(row(),"Cancel map selection",()->{if(mapStage!=0)cancelMap();});
+        LinearLayout maps=row();
+        reports=btn(maps,"Runs and gaps",this::reviewWindow);reports.setEnabled(false);
+        btn(maps,"Cancel selection",()->{if(mapStage!=0)cancelMap();});
         LinearLayout tools=row();
         btn(tools,"Calibrate stick",this::learn);
         btn(tools,"Stop scan",()->cancelled=true);
@@ -289,6 +419,14 @@ public final class Studio extends Activity {
                     draft(x,y,Math.hypot(dx*aspect,dy));
                     return true;
                 }
+                if(indexed){
+                    final float u=e.getX()/v.getWidth(),vv=e.getY()/v.getHeight();
+                    final int ms=(int)(e.getEventTime()-start);
+                    new AlertDialog.Builder(this).setTitle("Add a manual gesture?")
+                        .setMessage("For map calibration, cancel and select Minimap route.")
+                        .setPositiveButton("Add",(d,k)->add(u,vv,ms)).setNegativeButton("Cancel",null).show();
+                    return true;
+                }
                 add(e.getX()/v.getWidth(),e.getY()/v.getHeight(),(int)(e.getEventTime()-start));
             }
             return true;
@@ -308,6 +446,10 @@ public final class Studio extends Activity {
                     if(isDestroyed()||request!=serial){bmp.recycle();return;}
                     current=bmp;aspect=(double)bmp.getWidth()/bmp.getHeight();image.setImageBitmap(bmp);
                     label.setText(String.format(Locale.ROOT,"%.2f s   ·   Adjust in milliseconds",frame/1000.0));ready=true;
+                    if(indexed){
+                        chapter.setText(GuideIndex.title(frame));
+                        controls.edit().putInt(memory,frame).apply();
+                    }
                     if(auto){auto=false;scanBatch();}
                 });
             }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&request==serial)label.setText("FRAME · Seek to a readable landscape frame.");});}

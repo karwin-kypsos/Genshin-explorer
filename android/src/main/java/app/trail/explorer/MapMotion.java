@@ -8,11 +8,11 @@ final class MapMotion {
         final double x,y,r;
         Circle(double x,double y,double r){
             if(!(x>.04 && x<.38 && y>.05 && y<.52 && r>=.055 && r<=.25 &&
-                 y>=r && x>=r/1.5))throw new IllegalArgumentException("Select the minimap center and rim in the upper left");
+                 y>=r && x>=r/4))throw new IllegalArgumentException("Select the minimap center and rim in the upper left");
             this.x=x;this.y=y;this.r=r;
         }
         int[] read(double ratio,Luma pixels){
-            if(x<r/ratio)throw new IllegalArgumentException("Map is clipped");
+            if(x<r/ratio||x+r/ratio>1)throw new IllegalArgumentException("Map is clipped");
             int[] result=new int[N*N];
             for(int j=0;j<N;j++)for(int i=0;i<N;i++)
                 result[j*N+i]=pixels.at(x+((i+.5)/24-1)*r/ratio,y+((j+.5)/24-1)*r);

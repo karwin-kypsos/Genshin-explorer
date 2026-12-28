@@ -2,7 +2,7 @@
 
 Private-by-default local data in a public source repository. Experimental route editor and supervised Android playback. This is a rebuilt companion based on the Trail 0.5 route format, not a complete migration of the older ZIP. No account login or AI key. Game automation may lead to penalties. Manual review is the lowest-risk option. There is no anti-cheat bypass or guarantee of complete exploration.
 
-## Android 15+ • v0.8.1 review build
+## Android 15+ • v0.9 review build
 
 **Distribution paused.** Play Protect blocked a preview installation. Leave it enabled. See [review notes and blocked APK identification](PLAY_REVIEW.md). CI now produces an unsigned Android App Bundle for review only. It cannot be installed directly. No current build is Google-approved.
 
@@ -18,14 +18,20 @@ This build targets ARM64 Android 15+. It uses the internet for explicitly reques
 6. Check the proposed section before adding it. Tap **Undo** for the last step or add missing gestures on paused frames. For manual Prompt, Combat or Puzzle steps seek to the visible outcome and tap **Set result**. Choose **Use route** to replace the active plan. Backing out discards unsaved work. Replacing the plan also replaces its checkpoint and pickup queue. The separate chest ledger persists.
 7. Check suspected pickups in game before logging them. Use sequential chest numbers and leave unknown payouts blank. Previously opened chests do not count as newly earned rewards.
 
+### 99-chest guide navigation
+
+Open the matching 1 h 39 min 51 s video via the existing YouTube import or Android file picker. Confirm the optional index only for the guide beginning with Challenge #1. Duration is a hint and cannot establish identity. The index has approximate markers from sampled labels. Some numbers may be absent. It stores the last viewed frame separately from the route checkpoint. No marker implies a collected chest or updates the ledger.
+
+The initial view starts at 23.5 seconds. The first run heads east, followed by dialogue, a timed challenge and gliding. Use **Markers** to jump to any listed section. **Previous** and **Next** move between cues. The original video and the Drive link are not bundled.
+
 ### Minimap route for guides without a visible joystick
 
 This experimental mode estimates direction from terrain translation, using a short fixed-camera section. It requires a clear map, matching zoom and the same orientation on both devices. It cannot recover camera turns, jumps, combat or interactions. The source video and phone may have different proportions, but the scene check still has to match.
 
 1. In the editor, seek to ordinary-speed travel. Discard any automatic draft and start with an empty route. Choose **Minimap route • hidden stick**.
-2. On the guide frame drag from the player center to the minimap rim. Drag again in the direction that moving straight forward would take you on the map.
-3. Choose your own landscape game screenshot. Mark the phone minimap center and rim, then drag from the phone joystick center to its travel limit. Only calibration geometry is retained for this screenshot.
-4. The scanner looks ahead up to two minutes and stops at abrupt cuts or lost motion. If no confident direction is found it creates no movements. Review the proposed segment. Save it separately from other actions.
+2. Check the detected guide circle or mark the center and rim manually. Indicate the direction of forward travel. Use the east preset only if your camera matches the opening run.
+3. Choose your own landscape game screenshot. Mark the phone minimap center and rim, then drag from the phone joystick center to its travel limit. The phone geometry is saved on device for reuse. Choose Recalibrate when the HUD changes.
+4. The scanner samples up to 30 seconds, retrying isolated weak matches over a longer interval. Open **Runs and gaps** to inspect the current scan. Select a single run to review, or tap a gap to seek there. The next window requires another scan. Runs are never chained across uncertain footage. Reopening the video restores the indexed position, not unsaved drafts or scan reports.
 5. During playback both the central scene and minimap reference must match. Lack of movement after two moves pauses playback. This can result in conservative stops. Completion does not prove arrival or a reward.
 
 ### Optional supervised playback
