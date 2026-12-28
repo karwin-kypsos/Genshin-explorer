@@ -38,6 +38,24 @@ public class MainActivity extends Activity {
         b.setOnClickListener(v->r.run());body.addView(b,new LinearLayout.LayoutParams(-1,-2));
     }
     void section(String title){line(title,15,MINT).setLetterSpacing(.10f);}
+    void guide(String id,String text){
+        String key="youtube:"+id;
+        int time=Progress.timestamp(text);
+        if(time>=0)local.edit().putInt("time:"+key,time).apply();
+        select(key);
+        confirmImport();
+    }
+    void confirmImport(){
+        if(Runner.running){toast("Stop playback before importing");return;}
+        String key=name;
+        new AlertDialog.Builder(this).setTitle("Build from YouTube")
+            .setMessage("Import a temporary silent video from YouTube and scan visible controls on device. Only use guides you have permission to download. Up to 384 MiB. No sign-in. No game actions during import.")
+            .setPositiveButton("Import and scan",(d,i)->{
+                Intent open=new Intent(this,Studio.class).putExtra("name",key)
+                    .putExtra("youtube",key.substring(8)).putExtra("seconds",local.getInt("time:"+key,0));
+                startActivityForResult(open,CREATED);
+            }).setNegativeButton("Ledger only",null).show();
+    }
     void select(String s){
         name=s;
         local.edit().putString("route",s).apply();
@@ -59,7 +77,7 @@ public class MainActivity extends Activity {
         setContentView(scroll);
         if(Intent.ACTION_SEND.equals(getIntent().getAction())&&saved==null){
             String id=Progress.video(String.valueOf(getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT)));
-            if(id.isEmpty())toast("Share one YouTube video.");else select("youtube:"+id);
+            if(id.isEmpty())toast("Share one YouTube video.");else guide(id,String.valueOf(getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT)));
         }
     }
     protected void onSaveInstanceState(Bundle b){b.putBoolean("trial",trial);super.onSaveInstanceState(b);}
@@ -96,6 +114,7 @@ public class MainActivity extends Activity {
         section("GUIDES");
         button("Paste YouTube link or name a run",this::newGuide);
         if(name.matches("youtube:[a-zA-Z0-9_-]{11}")){
+            button("Import and scan YouTube guide",this::confirmImport);
             button("Open guide at saved time",()->{
                 try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+name.substring(8)+"&t="+local.getInt("time:"+name,0))));}
                 catch(ActivityNotFoundException e){toast("Install a browser or YouTube.");}
@@ -126,7 +145,7 @@ public class MainActivity extends Activity {
         EditText input=new EditText(this);input.setHint("URL or local name");
         form("Guide",input,()->{
             String text=input.getText().toString().trim(),id=Progress.video(text);
-            if(!id.isEmpty())select("youtube:"+id);
+            if(!id.isEmpty())guide(id,text);
             else if(text.matches("[a-zA-Z0-9 _-]{1,64}"))select(text);
             else throw new IllegalArgumentException("Use one video or a simple name");
         });
@@ -196,7 +215,7 @@ public class MainActivity extends Activity {
         trial=small;
         if(GestureService.active==null){
             new AlertDialog.Builder(this).setTitle("Optional accessibility access")
-                .setMessage("Trail uses Accessibility to check the foreground app and send your reviewed taps and swipes in Genshin. It only runs after you start a session. No data leaves this device. Grant only if you trust this build. Disable access after use.")
+                .setMessage("Trail uses Accessibility to check the foreground app and send your reviewed taps and swipes in Genshin. It only runs after you start a session. Screen checks stay local. Only guide imports access YouTube. Grant only if you trust this build. Disable access after use.")
                 .setPositiveButton("Settings",(d,i)->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .setNegativeButton("Cancel",null).show();return;
         }

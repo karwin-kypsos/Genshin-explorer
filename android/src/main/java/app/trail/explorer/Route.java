@@ -9,7 +9,7 @@ final class Route {
         final int[] start,end;
         final int ms;
         final long time,finish;
-        final boolean pickup;
+        final boolean pickup,stick;
         final String label;
         Step(JSONObject s) throws JSONException{
             JSONArray points=s.getJSONArray("points");
@@ -24,6 +24,8 @@ final class Route {
             start=frame(s.getJSONArray("reference"));
             label=s.optString("kind","Gesture");
             pickup=label.equalsIgnoreCase("Prompt");
+            stick=s.optBoolean("stick",false);
+            if(stick)require(label.equals("Move")&&xy[0]<.4&&xy[1]>.45&&Math.hypot(xy[2]-xy[0],xy[3]-xy[1])<.25,"Invalid joystick movement");
             end=s.has("result")?frame(s.getJSONArray("result")):null;
             require(!(pickup||!s.optString("mode","").isEmpty())||end!=null,"Set result frames for pickups and encounters");
             require(end==null||Vision.error(start,end)>=25,"Choose a more distinct outcome");

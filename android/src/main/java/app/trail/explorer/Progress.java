@@ -10,6 +10,13 @@ final class Progress {
         Matcher match = YOUTUBE.matcher(text);
         return match.find() ? match.group(1) : "";
     }
+    static int timestamp(String text){
+        Matcher m=Pattern.compile("[?&#](?:t|start)=(?:([0-9]{1,2})h)?(?:([0-9]{1,4})m)?([0-9]{1,5})?s?(?=[&# ]|$)").matcher(text);
+        if(!m.find() || m.group(1)==null && m.group(2)==null && m.group(3)==null)return -1;
+        int result=0;
+        for(int i=1;i<=3;i++)result=result*60+(m.group(i)==null?0:Integer.parseInt(m.group(i)));
+        return result<=14400?result:-1;
+    }
     static final class Chest {
         int id, actual, expected;
         String state;

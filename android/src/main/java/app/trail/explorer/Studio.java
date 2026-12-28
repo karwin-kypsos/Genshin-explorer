@@ -39,8 +39,86 @@ public final class Studio extends Activity {
     TextView line(String s){
         TextView t=new TextView(this);t.setText(s);t.setTextSize(16);t.setTextColor(0xffaeebd2);root.addView(t);return t;
     }
+    final GuideImport importer=new GuideImport();
+    File temp;
+    volatile boolean cancelled;
+    boolean auto,learning;
+    int sourceStart;
+    android.content.SharedPreferences controls;
+    void openMedia(){
+        try{
+            String id=getIntent().getStringExtra("youtube");
+            if(id!=null){
+                temp=importer.fetch(this,id);
+                media.setDataSource(temp.getAbsolutePath());
+            }else media.setDataSource(this,getIntent().getData());
+            int len=Integer.parseInt(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            if(len<500)throw new IOException("Clip is too short.");
+            runOnUiThread(()->{
+                if(isDestroyed()||isFinishing())return;
+                auto=id!=null;
+                duration=len;
+                sourceStart=getIntent().getIntExtra("seconds",0)*1000;
+                if(sourceStart>=len)sourceStart=0;
+                seek.setMax(len-1);seek.setEnabled(true);show(sourceStart);
+            });
+        }catch(Exception|LinkageError e){
+            runOnUiThread(()->{
+                if(!isDestroyed())label.setText("Import unavailable. Check video permission, storage and network. Try a local landscape clip. No inputs sent.");
+            });
+        }
+    }
+    void learn(){
+        if(!ready||scanning)return;
+        learning=true;calibrating=false;
+        label.setText("Drag from the joystick’s neutral center to its outer travel limit. This layout is saved for future guides.");
+    }
+    void remember(float x,float y,float ex,float ey){
+        learning=false;
+        try{
+            GuidePlanner.Pad pad=new GuidePlanner.Pad(Math.round(x*320),Math.round(y*180),
+                (int)Math.round(Math.hypot((ex-x)*320,(ey-y)*180)));
+            controls.edit().putInt("x",pad.x).putInt("y",pad.y).putInt("r",pad.r).putFloat("ratio",(float)aspect).apply();
+            scanBatch();
+        }catch(IllegalArgumentException e){say(e.getMessage());}
+    }
+    void scanBatch(){
+        if(!ready||scanning)return;
+        if(!controls.contains("x")||Math.abs(controls.getFloat("ratio",0)/aspect-1)>.02){learn();return;}
+        int from=at;
+        try{
+            if(steps.length()>0)Route.require(from>=new Route.Step(steps.getJSONObject(steps.length()-1)).finish,"Seek past the last step before scanning.");
+        }catch(Exception e){say(e.getMessage());return;}
+        final GuidePlanner.Pad pad=new GuidePlanner.Pad(controls.getInt("x",0),controls.getInt("y",0),controls.getInt("r",0));
+        scanning=true;ready=false;cancelled=false;seek.setEnabled(false);
+        label.setText("Reading movement…");
+        worker.execute(()->{
+            try{
+                PowerManager power=getSystemService(PowerManager.class);
+                FrameScan.Result result=FrameScan.scan(media,from,duration,pad,
+                    ()->cancelled||isDestroyed()||power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE,
+                    t->runOnUiThread(()->label.setText("Scanning guide at "+t/1000+"s…")));
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing())return;
+                    scanning=false;ready=true;seek.setEnabled(true);
+                    String info=result.reason+" at "+result.until/1000.0+"s";
+                    label.setText(info);
+                    if(result.steps.length()==0){summary.setText("No reliable moves. Check calibration or use manual input. Desktop footage may hide controls.");return;}
+                    new AlertDialog.Builder(this).setTitle(result.steps.length()+" movement gestures")
+                        .setMessage(info+". Check the mobile HUD, playback speed and starting location. This draft only covers visible movement. Add missing interactions before playback.")
+                        .setPositiveButton("Add section",(d,i)->{
+                            for(int k=0;k<result.steps.length();k++)steps.put(result.steps.optJSONObject(k));
+                            summary();show(result.until);
+                        }).setNegativeButton("Discard",null).show();
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{scanning=false;ready=true;seek.setEnabled(true);label.setText("Scan stopped. Check device heat and clip access.");});
+            }
+        });
+    }
     protected void onCreate(Bundle saved){
         super.onCreate(saved);
+        controls=getSharedPreferences("guide-pad",0);
         routeName=getIntent().getStringExtra("name");
         ScrollView scroll=new ScrollView(this);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);scroll.addView(root);
@@ -50,7 +128,7 @@ public final class Studio extends Activity {
             v.setPadding(b.left+20,b.top+16,b.right+20,b.bottom+16);return i;
         });
         setContentView(scroll);
-        line("TRAIL   /   LOCAL ROUTE");
+        line("TRAIL   /   VIDEO ROUTE");
         line("Seek to a reference frame. Choose an action and tap or drag on the picture. For pickups, seek to the reward and set the outcome.");
         kind=new Spinner(this);kind.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Move","Prompt","Puzzle","Combat"}));root.addView(kind);
         image=new ImageView(this);image.setAdjustViewBounds(true);root.addView(image,new LinearLayout.LayoutParams(-1,-2));
@@ -63,9 +141,13 @@ public final class Studio extends Activity {
         });
         LinearLayout nav=row();
         for(int delta:new int[]{-1000,-100,100,1000})btn(nav,(delta>0?"+":"")+delta,()->show(at+delta));
+        btn(row(),"Scan movement from here",this::scanBatch);
+        LinearLayout tools=row();
+        btn(tools,"Calibrate stick",this::learn);
+        btn(tools,"Stop scan",()->cancelled=true);
         LinearLayout actions=row();
         btn(actions,"Set result",this::result);
-        btn(actions,"Undo",()->{if(steps.length()>0)steps.remove(steps.length()-1);summary();});
+        btn(actions,"Undo",()->{if(!scanning&&steps.length()>0)steps.remove(steps.length()-1);summary();});
         btn(actions,"Use route",this::finishRoute);
         btn(row(),"Draft 20 seconds of joystick moves",()->{
             if(!ready||scanning)return;
@@ -78,6 +160,7 @@ public final class Studio extends Activity {
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
                 v.getParent().requestDisallowInterceptTouchEvent(true);x=e.getX()/v.getWidth();y=e.getY()/v.getHeight();start=e.getEventTime();
             }else if(e.getActionMasked()==MotionEvent.ACTION_UP){
+                if(learning){remember(x,y,e.getX()/v.getWidth(),e.getY()/v.getHeight());return true;}
                 if(calibrating){
                     calibrating=false;
                     double dx=e.getX()/v.getWidth()-x,dy=e.getY()/v.getHeight()-y;
@@ -88,13 +171,8 @@ public final class Studio extends Activity {
             }
             return true;
         });
-        worker.execute(()->{
-            try{
-                media.setDataSource(this,getIntent().getData());
-                int len=Integer.parseInt(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-                runOnUiThread(()->{if(!isDestroyed()){duration=len;seek.setMax(len-1);seek.setEnabled(true);show(0);}});
-            }catch(Exception e){runOnUiThread(()->say("Cannot read clip"));}
-        });
+        if(getIntent().hasExtra("youtube"))label.setText("Importing silent YouTube guide… Back cancels.");
+        worker.execute(this::openMedia);
     }
     void show(int t){
         if(duration<=0||scanning)return;
@@ -108,6 +186,7 @@ public final class Studio extends Activity {
                     if(isDestroyed()||request!=serial){bmp.recycle();return;}
                     current=bmp;aspect=(double)bmp.getWidth()/bmp.getHeight();image.setImageBitmap(bmp);
                     label.setText(String.format(Locale.ROOT,"%.2f s   ·   Adjust in milliseconds",frame/1000.0));ready=true;
+                    if(auto){auto=false;scanBatch();}
                 });
             }catch(Exception e){runOnUiThread(()->say("Choose a readable landscape frame"));}
         });
@@ -225,6 +304,7 @@ public final class Studio extends Activity {
             }).setNegativeButton("Skip",(d,k)->review(found,i+1)).setNeutralButton("Stop",null).show();
     }
     void finishRoute(){
+        if(scanning)return;
         try{
             String raw=new JSONObject().put("routeID",routeName).put("aspect",aspect).put("steps",steps).toString();
             new Route(raw);
@@ -233,7 +313,9 @@ public final class Studio extends Activity {
         }catch(Exception e){say("Set all outcomes before saving. "+e.getMessage());}
     }
     protected void onDestroy(){
-        worker.execute(()->{try{media.release();}catch(Exception ignored){}});
+        cancelled=true;
+        if(getIntent().hasExtra("youtube")&&temp==null)importer.cancel();
+        worker.execute(()->{try{media.release();}catch(Exception ignored){}finally{if(temp!=null)temp.delete();}});
         worker.shutdown();super.onDestroy();
     }
 }
