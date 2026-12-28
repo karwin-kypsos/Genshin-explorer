@@ -17,6 +17,11 @@ final class MapWindow {
     MapWindow(int from){this.from=from;}
     void add(int[] map,int[] scene){maps.add(map);scenes.add(scene);}
     static boolean usable(int[] anchor){return Vision.detailed(anchor);}
+    static String manual(int from,int until){
+        if(from<91000&&until>27000)return "Manual challenge";
+        if(from<131000&&until>107000)return "Launch and climb · manual";
+        return null;
+    }
     void finish(double rotation){finish(rotation,false);}
     void finish(double rotation,boolean indexed){
         sections.clear();
@@ -28,7 +33,9 @@ final class MapWindow {
             int[] a=maps.get(i),b=maps.get(i+1);
             angles[i]=-1;
             int time=from+i*250;
-            if(indexed&&time<91000&&time+250>27000)why[i]="Manual challenge";
+            String reserved=indexed?manual(time,time+250):null;
+            if(reserved!=null)why[i]=reserved;
+            else if(java.util.Arrays.equals(a,b)&&java.util.Arrays.equals(scenes.get(i),scenes.get(i+1)))why[i]="Repeated frame";
             else if(Vision.error(scenes.get(i),scenes.get(i+1))>45)why[i]="Camera change";
             else if(!Vision.detailed(scenes.get(i))||!usable(MapMotion.anchor(a))||!usable(MapMotion.anchor(b)))
                 why[i]="Map hidden or low detail";
@@ -62,11 +69,12 @@ final class MapWindow {
         if(cursor<n)gap(cursor,n,why);
     }
     void gap(int a,int b,String[] why){
-        String reason="No steady movement";
-        for(int k=a;k<b;k++)if(why[k]!=null){
-            if(why[k].equals("Manual challenge")){reason=why[k];break;}
-            if(!reason.equals("Camera change"))reason=why[k];
+        for(int i=a;i<b;){
+            String reason=why[i]==null?"No steady movement":why[i];
+            int j=i+1;
+            while(j<b&&java.util.Objects.equals(why[i],why[j]))j++;
+            sections.add(new Interval(from+i*250,from+j*250,reason));
+            i=j;
         }
-        sections.add(new Interval(from+a*250,from+b*250,reason));
     }
 }

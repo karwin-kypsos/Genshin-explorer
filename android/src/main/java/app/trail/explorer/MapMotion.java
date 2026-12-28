@@ -11,6 +11,15 @@ final class MapMotion {
                  y>=r && x>=r/4))throw new IllegalArgumentException("Select the minimap center and rim in the upper left");
             this.x=x;this.y=y;this.r=r;
         }
+        // Average over each grid cell so map lines survive subpixel motion and resizing.
+        int[] sampleGuide(double ratio,Luma pixels){
+            double dy=r/72,dx=dy/ratio;
+            return read(ratio,(u,v)->{
+                int sum=0;
+                for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)sum+=pixels.at(u+x*dx,v+y*dy);
+                return (sum+4)/9;
+            });
+        }
         int[] read(double ratio,Luma pixels){
             if(x<r/ratio||x+r/ratio>1)throw new IllegalArgumentException("Map is clipped");
             int[] result=new int[N*N];

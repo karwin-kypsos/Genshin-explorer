@@ -2,7 +2,7 @@
 
 Private-by-default local data in a public source repository. Experimental route editor and supervised Android playback. This is a rebuilt companion based on the Trail 0.5 route format, not a complete migration of the older ZIP. No account login or AI key. Game automation may lead to penalties. Manual review is the lowest-risk option. There is no anti-cheat bypass or guarantee of complete exploration.
 
-## Android 15+ • v0.9 review build
+## Android 15+ • v0.9.1 review build
 
 **Distribution paused.** Play Protect blocked a preview installation. Leave it enabled. See [review notes and blocked APK identification](PLAY_REVIEW.md). CI now produces an unsigned Android App Bundle for review only. It cannot be installed directly. No current build is Google-approved.
 
@@ -22,7 +22,7 @@ This build targets ARM64 Android 15+. It uses the internet for explicitly reques
 
 Open the matching 1 h 39 min 51 s video via the existing YouTube import or Android file picker. Confirm the optional index only for the guide beginning with Challenge #1. Duration is a hint and cannot establish identity. The index has approximate markers from sampled labels. Some numbers may be absent. It stores the last viewed frame separately from the route checkpoint. No marker implies a collected chest or updates the ledger.
 
-The initial view starts at 23.5 seconds. The first run heads east, followed by dialogue, a timed challenge, gliding and a vehicle. Map drafts exclude 27–91 seconds in the indexed guide. Use **Markers** to jump to any listed section. **Previous** and **Next** move between cues. The original video and the Drive link are not bundled.
+The initial view starts at 23.5 seconds. The first run heads east, followed by dialogue, a timed challenge, gliding and a vehicle. Map drafts exclude 27–91 seconds and the launch and climbing sequence at 107–131 seconds in the indexed guide. Use **Markers** to jump to any listed section. **Previous** and **Next** move between cues. The original video and the Drive link are not bundled.
 
 ### Minimap route for guides without a visible joystick
 

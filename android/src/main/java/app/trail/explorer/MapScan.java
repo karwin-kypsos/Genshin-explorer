@@ -19,14 +19,23 @@ final class MapScan {
                           BooleanSupplier stop, IntConsumer progress) throws Exception {
         MapWindow window=new MapWindow(from);
         int end=Math.min(duration-1,from+30000);
+        int[] pixels=new int[640*360];
         for(int t=from;t<=end;t+=250){
             if(stop.getAsBoolean())throw new InterruptedException();
+            // Neither adjacent comparison needs a frame inside a known manual section.
+            if(indexed&&MapWindow.manual(t-250,t)!=null&&MapWindow.manual(t,t+250)!=null){
+                window.add(null,null);
+                continue;
+            }
             Bitmap bitmap=media.getScaledFrameAtTime(t*1000L,MediaMetadataRetriever.OPTION_CLOSEST,640,360);
             if(bitmap==null)throw new java.io.IOException("Missing video frame");
             try{
                 int w=bitmap.getWidth(),h=bitmap.getHeight();
-                int[] current=setup.guide.read((double)w/h,(u,v)->{
-                    int c=bitmap.getPixel((int)(u*w),(int)(v*h));
+                if(pixels.length<w*h)pixels=new int[w*h];
+                bitmap.getPixels(pixels,0,w,0,0,w,h);
+                final int[] data=pixels;
+                int[] current=setup.guide.sampleGuide((double)w/h,(u,v)->{
+                    int c=data[(int)(v*h)*w+(int)(u*w)];
                     return (299*Color.red(c)+587*Color.green(c)+114*Color.blue(c))/1000;
                 });
                 window.add(current,FrameScan.grid(FrameScan.gray(bitmap)));

@@ -153,7 +153,7 @@ public final class Studio extends Activity {
             entries[i]=String.format(Locale.ROOT,"%.2f–%.2f s  ·  ",v.start/1000.,v.end/1000.)+
                 (v.reason==null?v.moves.size()+" moves":v.reason+" · inspect");
         }
-        new AlertDialog.Builder(this).setTitle("Separate runs and gaps")
+        new AlertDialog.Builder(this).setTitle("Runs and gaps · "+window.maps.stream().filter(java.util.Objects::nonNull).count()+" frames")
             .setItems(entries,(d,i)->{
                 MapWindow.Interval v=window.sections.get(i);
                 show(v.start);
@@ -175,6 +175,13 @@ public final class Studio extends Activity {
     }
     void mapMode(){
         if(!ready||scanning||mapStage!=0||mapOnly)return;
+        if(indexed&&at>=107000&&at<131000){
+            new AlertDialog.Builder(this).setTitle("Launch and climb")
+                .setMessage("This section needs manual control. Map movement cannot determine flight or climbing inputs.")
+                .setPositiveButton("View puzzle #4",(d,i)->show(131000))
+                .setNegativeButton("Stay here",null).show();
+            return;
+        }
         if(indexed&&at>=27000&&at<91000){
             new AlertDialog.Builder(this).setTitle("Manual challenge")
                 .setMessage("This section includes dialogue, gliding and a vehicle. Map travel here cannot establish joystick input. Complete and verify the challenge yourself.")
@@ -256,7 +263,7 @@ public final class Studio extends Activity {
                     reports.setEnabled(!result.sections.isEmpty());
                     int runs=0;
                     for(MapWindow.Interval part:result.sections)if(part.reason==null)runs++;
-                    label.setText(runs+" runs · "+(result.sections.size()-runs)+" gaps. Select a run or inspect a gap.");
+                    label.setText(runs+" runs · "+(result.sections.size()-runs)+" gaps. Tap a time to inspect it.");
                     if(result.sections.isEmpty())say("Seek earlier in the guide.");else reviewWindow();
                 });
             }catch(Exception e){
