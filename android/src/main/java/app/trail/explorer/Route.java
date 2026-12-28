@@ -7,6 +7,8 @@ final class Route {
     static final class Step {
         final float[] xy=new float[4];
         final int[] start,end,patch;
+        final MapMotion.Circle circle;
+        final int[] anchor;
         final int ms;
         final long time,finish;
         final boolean pickup,stick;
@@ -27,7 +29,19 @@ final class Route {
             patch=s.has("patch")?frame(s.getJSONArray("patch")):null;
             if(patch!=null)require(pickup&&xy[0]>.04&&xy[0]<.96&&xy[1]>.04&&xy[1]<.96,"Invalid pickup patch");
             stick=s.optBoolean("stick",false);
-            if(stick)require(label.equals("Move")&&xy[0]<.4&&xy[1]>.45&&Math.hypot(xy[2]-xy[0],xy[3]-xy[1])<.25,"Invalid joystick movement");
+            if(stick)require(ms>=50&&label.equals("Move")&&xy[0]<.4&&xy[1]>.45&&Math.hypot(xy[2]-xy[0],xy[3]-xy[1])<.25,"Invalid joystick movement");
+            if(s.has("map")||s.has("anchor")){
+                require(stick,"Minimap references require a movement");
+                JSONArray area=s.getJSONArray("map"),ref=s.getJSONArray("anchor");
+                circle=new MapMotion.Circle(area.getDouble(0),area.getDouble(1),area.getDouble(2));
+                require(ref.length()==144,"Invalid minimap reference");
+                anchor=new int[144];
+                for(int i=0;i<144;i++){
+                    anchor[i]=ref.getInt(i);
+                    require(anchor[i]>=0&&anchor[i]<=255,"Invalid minimap values");
+                }
+                require(Vision.detailed(anchor),"Insufficient minimap detail");
+            }else{circle=null;anchor=null;}
             end=s.has("result")?frame(s.getJSONArray("result")):null;
             require(!(pickup||!s.optString("mode","").isEmpty())||end!=null,"Set result frames for pickups and encounters");
             require(end==null||Vision.error(start,end)>=25,"Choose a more distinct outcome");

@@ -132,14 +132,7 @@ public class MainActivity extends Activity {
         button("Build a route from a local video",()->pick(EDIT,"video/*"));
         button("Analyze first minute of a local video",()->pick(VIDEO,"video/*"));
         scan=line(local.getString("scan","Adaptive motion analysis flags possible edits. It cannot infer hidden controls."),14,WHITE);
-        button("Show floating ledger",()->{
-            if(!Settings.canDrawOverlays(this)){
-                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));
-                toast("Allow overlays, then tap again.");return;
-            }
-            startForegroundService(new Intent(this,Dashboard.class));
-        });
-        line("Tap the floating ledger to close it. Playback and overlays can be restricted by games. Automation risks account penalties.",13,WHITE);
+        line("Playback needs your approval. Stop by leaving the game or ending screen sharing. Automation risks account penalties.",13,WHITE);
     }
     void newGuide(){
         EditText input=new EditText(this);input.setHint("URL or local name");
@@ -213,6 +206,7 @@ public class MainActivity extends Activity {
     }
     void start(boolean small){
         trial=small;
+        if(Runner.running){toast("Stop the current run first");return;}
         if(GestureService.active==null){
             new AlertDialog.Builder(this).setTitle("Optional accessibility access")
                 .setMessage("Trail uses Accessibility to check the foreground app and send your reviewed taps and swipes in Genshin. It only runs after you start a session. Screen checks stay local. Only guide imports access YouTube. Grant only if you trust this build. Disable access after use.")
@@ -222,7 +216,6 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(small?"Run up to 3 gestures?":"Run remaining gestures?")
             .setMessage("Use a trusted route. Automation risks account penalties. Screen sharing can expose notifications. Frames stay in memory. Select entire screen, switch to the matching game scene within 60 seconds, and supervise. Leave the game or end sharing to pause.")
             .setPositiveButton("Share screen",(d,i)->{
-                stopService(new Intent(this,Dashboard.class));
                 startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(),CAPTURE);
             }).setNegativeButton("Cancel",null).show();
     }

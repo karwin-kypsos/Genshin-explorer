@@ -8,7 +8,7 @@ import android.hardware.display.*;
 import android.media.*;
 import android.media.projection.*;
 import android.os.*;
-import android.view.WindowManager;
+
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
@@ -60,8 +60,9 @@ public final class Runner extends Service {
 
     Rect bounds(){
         android.view.Display d=getSystemService(DisplayManager.class).getDisplay(android.view.Display.DEFAULT_DISPLAY);
-        Context visual=createDisplayContext(d).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,null);
-        return visual.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        Point size=new Point();
+        d.getRealSize(size);
+        return new Rect(0,0,size.x,size.y);
     }
     void resize(int w,int h){
         ImageReader old=reader;
@@ -121,6 +122,17 @@ public final class Runner extends Service {
         }
         return values;
     }
+    static int[] minimap(Image im,Route.Step step){
+        Image.Plane plane=im.getPlanes()[0];
+        ByteBuffer b=plane.getBuffer();
+        int w=im.getWidth(),h=im.getHeight();
+        return step.circle.read((double)w/h,(u,v)->{
+            int pos=(int)(v*h)*plane.getRowStride()+(int)(u*w)*plane.getPixelStride();
+            return (299*(b.get(pos)&255)+587*(b.get(pos+1)&255)+114*(b.get(pos+2)&255))/1000;
+        });
+    }
+    int[] lastMap;
+    int stalled;
     void frame(ImageReader source){
         if(source!=reader||closed)return;
         try(Image image=source.acquireLatestImage()){
@@ -131,6 +143,7 @@ public final class Runner extends Service {
             if(service==null||!service.inGame()||width<=height){hits=0;return;}
             Rect r=bounds();
             if(width!=r.width()||height!=r.height()||Math.abs((double)width/height/route.aspect-1)>.02){
+                if(width==r.width()&&height==r.height()&&now>=due)pause("Screen shape differs. Use device calibration.");
                 hits=0;return;
             }
             Route.Step step=route.steps.get(index);
@@ -141,6 +154,8 @@ public final class Runner extends Service {
                 if(before.end!=null||!"Move".equals(before.label)||step.time-before.finish>=15000||
                     Vision.error(before.start,step.start)<28||Vision.error(before.start,step.start)>=48)return;
             }
+            int[] here=step.circle==null?null:minimap(image,step);
+            if(here!=null&&!MapMotion.matches(step.anchor,MapMotion.anchor(here))){hits=0;return;}
             int[] live=grid(image);
             if(!Vision.match(live,checking?step.end:step.start)){hits=0;return;}
             if(step.patch!=null){
@@ -150,6 +165,10 @@ public final class Runner extends Service {
             if(++hits<(early?4:2))return;
             hits=0;
             if(checking){advance();return;}
+            if(here!=null&&lastMap!=null&&MapMotion.error(lastMap,here,0,0)<3){
+                if(++stalled>=2){pause("Minimap unchanged after two moves. Check for obstacles.");return;}
+            }else stalled=0;
+            lastMap=here;
             busy=true;started=true;
             if(!save("Check action "+(index+1)+" before resuming",true)){pause("Could not save checkpoint");return;}
             deadline=now+step.ms+15000;

@@ -24,17 +24,22 @@ jobs:
           cache-disabled: true
       - name: Install Android 15 SDK
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
-      - name: Test and assemble preview
+      - name: Test and prepare unsigned Android review bundle
         working-directory: android
         run: |
-          gradle --no-daemon testDebugUnitTest assembleDebug
-          cp build/outputs/apk/debug/*.apk Trail-preview.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Trail-preview.apk
-          sha256sum Trail-preview.apk > SHA256SUMS
+          gradle --no-daemon testDebugUnitTest bundleRelease
+          cp build/outputs/bundle/release/*.aab Trail-review.aab
+          unzip -tq Trail-review.aab
+          sha256sum Trail-review.aab > SHA256SUMS
+          cp src/main/AndroidManifest.xml permissions.xml
+          cp src/main/res/xml/gesture.xml accessibility.xml
       - uses: actions/upload-artifact@v4
         with:
-          name: Trail-Android-15
+          name: Trail-review-bundle
           if-no-files-found: error
           path: |
-            android/Trail-preview.apk
+            android/Trail-review.aab
             android/SHA256SUMS
+            android/permissions.xml
+            android/accessibility.xml
+            android/build/test-results/testDebugUnitTest/*.xml

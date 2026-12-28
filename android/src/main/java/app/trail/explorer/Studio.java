@@ -54,6 +54,93 @@ public final class Studio extends Activity {
     }
     int sourceStart;
     android.content.SharedPreferences controls;
+    final MapScan.Profile map=new MapScan.Profile();
+    int mapStage;
+    Bitmap phoneShot;
+    boolean mapOnly;
+    void mapMode(){
+        if(!ready||scanning||mapStage!=0||mapOnly)return;
+        if(steps.length()!=0){say("Start a new clip for a separate minimap route");return;}
+        learning=false;learningPrompt=false;calibrating=false;
+        new AlertDialog.Builder(this).setTitle("Minimap route • movement only")
+            .setMessage("For fixed-camera sections with a visible minimap. Use the same map zoom and facing direction in game. You will select a game screenshot to locate your controls. It stays on the phone. Avoid cuts, rotating maps and speed edits.")
+            .setPositiveButton("Mark guide map",(d,i)->{
+                mapStage=1;seek.setEnabled(false);
+                label.setText("Guide: drag from the player center to the minimap edge.");
+            }).setNegativeButton("Cancel",null).show();
+    }
+    void cancelMap(){
+        mapStage=0;seek.setEnabled(true);
+        if(phoneShot!=null){image.setImageBitmap(current);phoneShot.recycle();phoneShot=null;}
+    }
+    protected void onActivityResult(int code,int result,android.content.Intent data){
+        super.onActivityResult(code,result,data);
+        if(code!=40)return;
+        if(result!=RESULT_OK||data==null){cancelMap();return;}
+        try{
+            Bitmap shot=ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),data.getData()),
+                (decoder,info,source)->{
+                    int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                    if(w<=h||w>4*h)throw new IllegalArgumentException();
+                    decoder.setTargetSize(1080,(int)Math.round(1080.0*h/w));
+                });
+            phoneShot=shot;map.phoneAspect=(double)shot.getWidth()/shot.getHeight();
+            image.setImageBitmap(shot);
+            mapStage=3;
+            label.setText("Phone screenshot: drag from player center to minimap edge.");
+        }catch(Exception e){cancelMap();say("Choose a landscape gameplay screenshot.");}
+    }
+    void mapTouch(double ex,double ey){
+        double ratio=mapStage<=2?aspect:map.phoneAspect;
+        double radius=Math.hypot((ex-x)*ratio,ey-y);
+        try{
+            switch(mapStage){
+                case 1:
+                    map.guide=new MapMotion.Circle(x,y,radius);
+                    mapStage=2;label.setText("Drag from map center in the map direction of forward travel.");break;
+                case 2:
+                    Route.require(radius>.025,"Drag in the forward direction on the map");
+                    map.rotation=Math.atan2(ey-y,(ex-x)*ratio)+Math.PI/2;
+                    startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                        .setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE),40);
+                    break;
+                case 3:
+                    map.phone=new MapMotion.Circle(x,y,radius);
+                    mapStage=4;label.setText("Phone screenshot: drag from joystick center to its travel limit.");break;
+                case 4:
+                    Route.require(x>.02&&x<.4&&y>.45&&radius>=.03&&radius<=.2&&x>radius/ratio&&1-y>radius,"Choose the lower-left stick and a shorter radius");
+                    map.x=x;map.y=y;map.r=radius;cancelMap();scanMap();
+                    break;
+            }
+        }catch(Exception e){say(e.getMessage());}
+    }
+    void scanMap(){
+        if(!map.ready()||!ready||scanning)return;
+        scanning=true;ready=false;cancelled=false;seek.setEnabled(false);
+        final int from=at;
+        worker.execute(()->{
+            try{
+                PowerManager power=getSystemService(PowerManager.class);
+                FrameScan.Result result=MapScan.scan(media,from,duration,map,
+                    ()->cancelled||isDestroyed()||power.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE,
+                    t->runOnUiThread(()->label.setText("Matching map at "+t/1000+"s")));
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing())return;
+                    scanning=false;ready=true;seek.setEnabled(true);
+                    label.setText(result.reason+" · "+result.until/1000.0+"s");
+                    if(result.steps.length()==0){say("No reliable matching movements. Check map scale and orientation.");return;}
+                    new AlertDialog.Builder(this).setTitle("Review "+result.steps.length()+" movements")
+                        .setMessage("Guide interval "+from/1000.0+"–"+result.until/1000.0+"s. Only use for matching fixed-camera sections. Interactions are not included.")
+                        .setPositiveButton("Add movements",(d,i)->{
+                            for(int j=0;j<result.steps.length();j++)steps.put(result.steps.optJSONObject(j));
+                            mapOnly=true;summary();show(result.until);
+                        }).setNegativeButton("Discard",null).show();
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{scanning=false;ready=true;seek.setEnabled(true);label.setText("Map scan stopped. Check heat and guide access.");});
+            }
+        });
+    }
     void openMedia(){
         try{
             String id=getIntent().getStringExtra("youtube");
@@ -78,7 +165,7 @@ public final class Studio extends Activity {
         }
     }
     void learn(){
-        if(!ready||scanning)return;
+        if(!ready||scanning||mapStage!=0||mapOnly)return;
         learningPrompt=false;learning=true;calibrating=false;
         label.setText("Drag from the joystick’s neutral center to its outer travel limit. This layout is saved for future guides.");
     }
@@ -92,7 +179,7 @@ public final class Studio extends Activity {
         }catch(IllegalArgumentException e){say(e.getMessage());}
     }
     void scanBatch(){
-        if(!ready||scanning)return;
+        if(!ready||scanning||mapStage!=0||mapOnly)return;
         if(!controls.contains("x")||Math.abs(controls.getFloat("ratio",0)/aspect-1)>.02){learn();return;}
         int from=at;
         try{
@@ -151,20 +238,22 @@ public final class Studio extends Activity {
         LinearLayout nav=row();
         for(int delta:new int[]{-1000,-100,100,1000})btn(nav,(delta>0?"+":"")+delta,()->show(at+delta));
         btn(row(),"Scan movement from here",this::scanBatch);
+        btn(row(),"Minimap route • hidden stick",this::mapMode);
+        btn(row(),"Cancel map selection",()->{if(mapStage!=0)cancelMap();});
         LinearLayout tools=row();
         btn(tools,"Calibrate stick",this::learn);
         btn(tools,"Stop scan",()->cancelled=true);
         btn(row(),"Learn pickup icon from this frame",()->{
-            if(!ready||scanning)return;
+            if(!ready||scanning||mapStage!=0||mapOnly)return;
             learning=false;calibrating=false;learningPrompt=true;
             label.setText("Tap the center of a distinctive chest prompt. Seek back and scan from there.");
         });
         LinearLayout actions=row();
         btn(actions,"Set result",this::result);
-        btn(actions,"Undo",()->{if(!scanning&&steps.length()>0)steps.remove(steps.length()-1);summary();});
+        btn(actions,"Undo",()->{if(!scanning&&steps.length()>0)steps.remove(steps.length()-1);if(steps.length()==0)mapOnly=false;summary();});
         btn(actions,"Use route",this::finishRoute);
         btn(row(),"Draft 20 seconds of joystick moves",()->{
-            if(!ready||scanning)return;
+            if(!ready||scanning||mapStage!=0||mapOnly)return;
             learning=false;learningPrompt=false;calibrating=true;
             label.setText("On a neutral frame, drag from the bright stick center to its travel limit.");
         });
@@ -174,6 +263,8 @@ public final class Studio extends Activity {
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
                 v.getParent().requestDisallowInterceptTouchEvent(true);x=e.getX()/v.getWidth();y=e.getY()/v.getHeight();start=e.getEventTime();
             }else if(e.getActionMasked()==MotionEvent.ACTION_UP){
+                if(mapStage!=0){mapTouch(e.getX()/v.getWidth(),e.getY()/v.getHeight());return true;}
+                if(mapOnly){say("Save this map segment or undo it before adding other steps.");return true;}
                 if(learningPrompt){promptAt(x,y);return true;}
                 if(learning){remember(x,y,e.getX()/v.getWidth(),e.getY()/v.getHeight());return true;}
                 if(calibrating){
@@ -190,7 +281,7 @@ public final class Studio extends Activity {
         worker.execute(this::openMedia);
     }
     void show(int t){
-        if(duration<=0||scanning)return;
+        if(duration<=0||scanning||mapStage!=0)return;
         at=Math.max(0,Math.min(duration-1,t));int frame=at,request=++serial;
         ready=false;seek.setProgress(at);label.setText("Reading "+at+" ms…");
         worker.execute(()->{
@@ -244,7 +335,7 @@ public final class Studio extends Activity {
         summary.setText(s==null?"No actions":steps.length()+" steps · "+s.optString("kind")+" at "+s.optDouble("t")+"s"+(s.has("result")?" · outcome set":""));
     }
     void result(){
-        if(!ready||steps.length()==0)return;
+        if(!ready||mapOnly||steps.length()==0)return;
         try{
             JSONObject s=new JSONObject(steps.getJSONObject(steps.length()-1).toString());
             s.put("result",reference()).put("resultTime",at/1000.0);
@@ -321,7 +412,7 @@ public final class Studio extends Activity {
     void finishRoute(){
         if(scanning)return;
         try{
-            String raw=new JSONObject().put("routeID",routeName).put("aspect",aspect).put("steps",steps).toString();
+            String raw=new JSONObject().put("routeID",routeName).put("aspect",mapOnly?map.phoneAspect:aspect).put("steps",steps).toString();
             new Route(raw);
             try(FileOutputStream out=openFileOutput("studio.json",0)){out.write(raw.getBytes(StandardCharsets.UTF_8));}
             setResult(RESULT_OK,new android.content.Intent());finish();
